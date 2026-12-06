@@ -24,6 +24,13 @@ export function readPinballFlags() {
   };
 }
 
+// Light / muted / secondary text passes through so the ball doesn't hit a solid wall.
+const PASSTHROUGH_SELECTOR = [
+  ".prompt-ps1", ".term-prompt", ".prompt-user", ".prompt-host", ".prompt-dim", ".prompt-dir", ".prompt-sigil",
+  ".term-muted", ".hero-intro", ".contact-lead", ".card-desc", ".card-repo", ".card-foot",
+  ".repo-stats", ".lang-legend", ".browse-link", ".sep", ".term-prompt-row"
+].join(",");
+
 function scanTargets(bounds) {
   const root = document.getElementById("term-session");
   if (!root || !bounds) return { targets: [], mascotBumper: null };
@@ -48,6 +55,7 @@ function scanTargets(bounds) {
     if (!text || !/\S/.test(text)) continue;
     const parent = node.parentElement;
     if (!parent || parent.offsetParent === null) continue;
+    if (parent.closest && parent.closest(PASSTHROUGH_SELECTOR)) continue;
     const pr = parent.getBoundingClientRect();
     if (pr.width < 2 || pr.height < 2 || pr.bottom < minY || pr.top > maxY) continue;
     const re = /\S+/g;

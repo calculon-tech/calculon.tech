@@ -4,6 +4,59 @@
   transform-origin: 50% 24px;
 }
 
+.term-home .term-session .hero,
+.term-home .term-session .contact-card,
+.term-home .term-session .project-card,
+.term-home .term-session .cmd-line {
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
+}
+
+/* Break up monotonous horizontal lines into a playful angled pinball layout while playing */
+:root[data-pinball-playing="true"] .term-home .term-session .hero {
+  transform: translate(-6px, 0) rotate(-1.6deg);
+}
+
+:root[data-pinball-playing="true"] .term-home .term-session .contact-card {
+  transform: translate(34px, 6px) rotate(2.8deg);
+}
+
+:root[data-pinball-playing="true"] .term-home .term-session .projects-grid {
+  gap: 0.95rem;
+}
+
+:root[data-pinball-playing="true"] .term-home .term-session .project-card:nth-child(4n + 1) {
+  transform: translate(-22px, 4px) rotate(-3.4deg);
+}
+
+:root[data-pinball-playing="true"] .term-home .term-session .project-card:nth-child(4n + 2) {
+  transform: translate(32px, 10px) rotate(3.6deg);
+}
+
+:root[data-pinball-playing="true"] .term-home .term-session .project-card:nth-child(4n + 3) {
+  transform: translate(-14px, 14px) rotate(-2.8deg);
+}
+
+:root[data-pinball-playing="true"] .term-home .term-session .project-card:nth-child(4n + 4) {
+  transform: translate(24px, 12px) rotate(3.1deg);
+}
+
+:root[data-pinball-playing="true"] .term-home .term-session .cmd-line {
+  transform: translateX(18px) rotate(-1.2deg);
+}
+
+/* Visually cue that light/muted text is passthrough during gameplay */
+:root[data-pinball-playing="true"] .term-home .term-session .prompt-ps1,
+:root[data-pinball-playing="true"] .term-home .term-session .term-prompt,
+:root[data-pinball-playing="true"] .term-home .term-session .term-muted,
+:root[data-pinball-playing="true"] .term-home .term-session .hero-intro,
+:root[data-pinball-playing="true"] .term-home .term-session .contact-lead,
+:root[data-pinball-playing="true"] .term-home .term-session .card-desc,
+:root[data-pinball-playing="true"] .term-home .term-session .card-repo,
+:root[data-pinball-playing="true"] .term-home .term-session .card-foot,
+:root[data-pinball-playing="true"] .term-home .term-session .browse-link {
+  opacity: 0.36;
+}
+
 @media (min-width: 1100px) {
   :root[data-pinball-playing="true"] .term-home .term-session {
     transform: scale(0.68);
