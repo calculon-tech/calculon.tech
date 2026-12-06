@@ -11,6 +11,7 @@
     "statusLinks": [
       { "label": "Privacy", "url": "/assets/privacy.html" },
       { "label": "Terms", "url": "/assets/terms.html" },
+      { "label": "Source", "url": "https://github.com/calculon-tech/calculon.tech" },
       { "label": "Repositories", "url": "/explore/repos" },
       { "label": "Sign in", "url": "/user/login?redirect_to=%2F" }
     ]

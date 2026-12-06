@@ -12,3 +12,7 @@ npm run build
 ```
 
 Outputs static assets to `dist/`.
+
+## License
+
+Licensed under the [GNU Affero General Public License v3.0](LICENSE).
