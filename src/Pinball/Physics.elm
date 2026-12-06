@@ -7,6 +7,7 @@ module Pinball.Physics exposing
     , firePlunger
     , loadBallOnPlunger
     , plungerBallY
+    , plungerBottomY
     , plungerDividerX
     , plungerLaneCenterX
     , segmentClosestPoint
@@ -74,9 +75,14 @@ plungerLaneCenterX pf =
     pf.tableRight - plungerLaneWidth / 2
 
 
+plungerBottomY : Playfield -> Float
+plungerBottomY pf =
+    pf.tableBottom - 180
+
+
 plungerRestY : Playfield -> Float
 plungerRestY pf =
-    pf.tableBottom - 76
+    plungerBottomY pf - 68
 
 
 plungerBallY : Playfield -> Float -> Float
@@ -276,10 +282,10 @@ buildGeometry pf isDesktop deploy prevFlippers =
             pf.tableBottom
 
         centerX =
-            (tl + playRight) / 2
+            (tl + tr) / 2
 
         playW =
-            playRight - tl
+            tr - tl
 
         eased =
             easeOutCubic deploy
@@ -409,20 +415,24 @@ buildGeometry pf isDesktop deploy prevFlippers =
             else
                 66
 
+        pBottom =
+            plungerBottomY pf
+
         rails =
-            [ -- Left & right flipper inlane chutes
+            [ -- Symmetric left & right flipper inlane chutes (below the plunger housing)
               { ax = tl, ay = cfg.deployedY - chuteDrop, bx = deployedLeftX - 3, by = cfg.deployedY - 2, isSlingshot = False }
-            , { ax = playRight, ay = cfg.deployedY - chuteDrop, bx = deployedRightX + 3, by = cfg.deployedY - 2, isSlingshot = False }
+            , { ax = tr, ay = cfg.deployedY - chuteDrop, bx = deployedRightX + 3, by = cfg.deployedY - 2, isSlingshot = False }
             , -- Top corner arches
               { ax = tl, ay = tt + corner, bx = tl + corner, by = tt, isSlingshot = False }
             , { ax = tr - corner, ay = tt, bx = tr, by = tt + corner, isSlingshot = False }
-            , -- Inner plunger-lane divider wall
-              { ax = playRight, ay = tt + corner + 22, bx = playRight, by = tb, isSlingshot = False }
-            , -- Left & right slingshots
-              { ax = tl, ay = cfg.deployedY - 190, bx = tl + 14, by = cfg.deployedY - 156, isSlingshot = True }
-            , { ax = tl + 14, ay = cfg.deployedY - 156, bx = tl, by = cfg.deployedY - 122, isSlingshot = True }
-            , { ax = playRight, ay = cfg.deployedY - 190, bx = playRight - 14, by = cfg.deployedY - 156, isSlingshot = True }
-            , { ax = playRight - 14, ay = cfg.deployedY - 156, bx = playRight, by = cfg.deployedY - 122, isSlingshot = True }
+            , -- Inner plunger-lane divider wall & floor (cleanly above the right arm)
+              { ax = playRight, ay = tt + corner + 22, bx = playRight, by = pBottom, isSlingshot = False }
+            , { ax = playRight, ay = pBottom, bx = tr, by = pBottom, isSlingshot = False }
+            , -- Left & right slingshots (above plunger floor)
+              { ax = tl, ay = pBottom - 74, bx = tl + 14, by = pBottom - 40, isSlingshot = True }
+            , { ax = tl + 14, ay = pBottom - 40, bx = tl, by = pBottom - 6, isSlingshot = True }
+            , { ax = playRight, ay = pBottom - 74, bx = playRight - 14, by = pBottom - 40, isSlingshot = True }
+            , { ax = playRight - 14, ay = pBottom - 40, bx = playRight, by = pBottom - 6, isSlingshot = True }
             ]
 
         tunnelY =

@@ -119,12 +119,12 @@ viewPlungerButton model =
         posStyle =
             if model.isDesktop then
                 [ style "left" (String.fromFloat (pf.tableRight - 146) ++ "px")
-                , style "bottom" (String.fromFloat (pf.statusH + 22) ++ "px")
+                , style "bottom" (String.fromFloat (pf.statusH + 196) ++ "px")
                 ]
 
             else
                 [ style "right" "18px"
-                , style "bottom" (String.fromFloat (pf.statusH + 18) ++ "px")
+                , style "bottom" (String.fromFloat (pf.statusH + 192) ++ "px")
                 ]
 
         btnClass =

@@ -2,7 +2,7 @@ module Pinball.Svg exposing (viewCanvas)
 
 import Html exposing (Html)
 import Html.Attributes
-import Pinball.Physics exposing (plungerBallY, plungerDividerX, plungerLaneCenterX, solveElbow)
+import Pinball.Physics exposing (plungerBallY, plungerBottomY, plungerDividerX, plungerLaneCenterX, solveElbow)
 import Pinball.Types
     exposing
         ( Ball
@@ -318,8 +318,11 @@ viewPlungerLane model deployAlpha =
             springTop =
                 headY + 4
 
+            pBottom =
+                plungerBottomY pf
+
             springBottom =
-                pf.tableBottom - 6
+                pBottom - 6
 
             coils =
                 7
@@ -360,7 +363,7 @@ viewPlungerLane model deployAlpha =
                 pf.tableRight - 5
 
             barBottomY =
-                pf.tableBottom - 10
+                pBottom - 10
 
             readyChevron =
                 if model.mode == Playing && model.ballState == OnPlunger && charge < 0.05 then
@@ -397,7 +400,7 @@ viewPlungerLane model deployAlpha =
                 [ SA.x (ff divX)
                 , SA.y (ff gateBottomY)
                 , SA.width (ff plungerLaneWidth)
-                , SA.height (ff (max 1 (pf.tableBottom - gateBottomY)))
+                , SA.height (ff (max 1 (pBottom - gateBottomY)))
                 , SA.fill colGold
                 , SA.fillOpacity "0.05"
                 ]
