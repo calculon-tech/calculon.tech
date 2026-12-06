@@ -1,18 +1,23 @@
 port module Ports exposing
-    ( sendBlurCmd
+    ( pinballTargetsScanned
+    , sendBlurCmd
     , sendCopyCmd
     , sendFocusCmd
     , sendIntent
     , sendOpenUrlCmd
+    , sendPinballDomStateCmd
+    , sendPinballNudgeCookieCmd
+    , sendPinballScanCmd
+    , sendPinballStorageCmd
+    , sendPinballWinkMascotCmd
     , sendScrollBottomCmd
     , sendScrollTopCmd
-    , sendStartPinballCmd
     , shortcutPressed
     , typeChar
     )
 
+import Json.Decode as Decode
 import Json.Encode as Encode
-import Types exposing (Msg)
 
 
 port sendIntent : Encode.Value -> Cmd msg
@@ -24,11 +29,14 @@ port shortcutPressed : (String -> msg) -> Sub msg
 port typeChar : (String -> msg) -> Sub msg
 
 
+port pinballTargetsScanned : (Decode.Value -> msg) -> Sub msg
+
+
 
 -- PORTS HELPERS
 
 
-sendCopyCmd : String -> String -> Cmd Msg
+sendCopyCmd : String -> String -> Cmd msg
 sendCopyCmd key textVal =
     sendIntent
         (Encode.object
@@ -39,7 +47,7 @@ sendCopyCmd key textVal =
         )
 
 
-sendOpenUrlCmd : String -> Cmd Msg
+sendOpenUrlCmd : String -> Cmd msg
 sendOpenUrlCmd url =
     sendIntent
         (Encode.object
@@ -49,7 +57,7 @@ sendOpenUrlCmd url =
         )
 
 
-sendFocusCmd : Bool -> Cmd Msg
+sendFocusCmd : Bool -> Cmd msg
 sendFocusCmd scroll =
     sendIntent
         (Encode.object
@@ -59,7 +67,7 @@ sendFocusCmd scroll =
         )
 
 
-sendBlurCmd : Cmd Msg
+sendBlurCmd : Cmd msg
 sendBlurCmd =
     sendIntent
         (Encode.object
@@ -67,7 +75,7 @@ sendBlurCmd =
         )
 
 
-sendScrollBottomCmd : Cmd Msg
+sendScrollBottomCmd : Cmd msg
 sendScrollBottomCmd =
     sendIntent
         (Encode.object
@@ -75,7 +83,7 @@ sendScrollBottomCmd =
         )
 
 
-sendScrollTopCmd : Cmd Msg
+sendScrollTopCmd : Cmd msg
 sendScrollTopCmd =
     sendIntent
         (Encode.object
@@ -83,9 +91,52 @@ sendScrollTopCmd =
         )
 
 
-sendStartPinballCmd : Cmd Msg
-sendStartPinballCmd =
+sendPinballScanCmd : { tableLeft : Float, tableRight : Float, tableTop : Float, tableBottom : Float } -> Cmd msg
+sendPinballScanCmd bounds =
     sendIntent
         (Encode.object
-            [ ( "kind", Encode.string "startPinball" ) ]
+            [ ( "kind", Encode.string "pinballScan" )
+            , ( "tableLeft", Encode.float bounds.tableLeft )
+            , ( "tableRight", Encode.float bounds.tableRight )
+            , ( "tableTop", Encode.float bounds.tableTop )
+            , ( "tableBottom", Encode.float bounds.tableBottom )
+            ]
+        )
+
+
+sendPinballStorageCmd : String -> String -> Cmd msg
+sendPinballStorageCmd key val =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballStorage" )
+            , ( "key", Encode.string key )
+            , ( "value", Encode.string val )
+            ]
+        )
+
+
+sendPinballNudgeCookieCmd : Cmd msg
+sendPinballNudgeCookieCmd =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballNudgeCookie" ) ]
+        )
+
+
+sendPinballDomStateCmd : Bool -> Bool -> Cmd msg
+sendPinballDomStateCmd active playing =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballDomState" )
+            , ( "active", Encode.bool active )
+            , ( "playing", Encode.bool playing )
+            ]
+        )
+
+
+sendPinballWinkMascotCmd : Cmd msg
+sendPinballWinkMascotCmd =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballWinkMascot" ) ]
         )

@@ -4,6 +4,7 @@ import Api exposing (fetchProjectCmds, fetchTotalRepos)
 import Browser
 import Dict
 import Format exposing (normalizeLanguages, safeHref)
+import Pinball
 import Ports
     exposing
         ( sendBlurCmd
@@ -87,6 +88,9 @@ init flags =
 
             else
                 []
+
+        ( initialPinball, pinballInitCmd ) =
+            Pinball.init flags.reducedMotion flags.siteOrigin flags.pinball
     in
     ( { config = cfg
       , reducedMotion = flags.reducedMotion
@@ -107,9 +111,11 @@ init flags =
       , nextEntryId = 1
       , tabCycle = Nothing
       , copiedKey = Nothing
+      , pinball = initialPinball
       }
     , Cmd.batch
         (Task.perform Tick Time.now
+            :: Cmd.map PinballMsg pinballInitCmd
             :: bootCmds
             ++ totalReposCmds
             ++ List.concatMap (fetchProjectCmds cfg.site.forgeApiBase) projs
@@ -118,11 +124,12 @@ init flags =
 
 
 subscriptions : Model -> Sub Msg
-subscriptions _ =
+subscriptions model =
     Sub.batch
         [ shortcutPressed ShortcutReceived
         , typeChar TypeChar
         , Time.every 30000 Tick
+        , Sub.map PinballMsg (Pinball.subscriptions model.pinball)
         ]
 
 
@@ -343,7 +350,7 @@ update msg model =
                 ( m2, effectCmd ) =
                     executeCommand cmd True { settled | tabCycle = Nothing }
             in
-            if m2.bootState == BootDone then
+            if m2.bootState == BootDone && not (Pinball.isActive m2.pinball) then
                 ( m2
                 , Cmd.batch
                     [ effectCmd
@@ -371,6 +378,13 @@ update msg model =
 
         Tick posix ->
             ( { model | nowMs = Time.posixToMillis posix }, Cmd.none )
+
+        PinballMsg pbMsg ->
+            let
+                ( nextPinball, pbCmd ) =
+                    Pinball.update pbMsg model.pinball
+            in
+            ( { model | pinball = nextPinball }, Cmd.map PinballMsg pbCmd )
 
         GotRepoMeta slug (Ok meta) ->
             let

@@ -1,5 +1,6 @@
 // Registers <mascot-avatar>, mounts the Elm homepage app, and bridges browser ports.
 import { prefersReducedMotion, registerMascotAvatar } from "./mascot.mjs";
+import { createPinballBridge, readPinballFlags } from "./pinball-ports.mjs";
 import { buildVisitorInfo, copyToClipboard } from "./visitor.mjs";
 
 const BOOT_COOKIE = "calculon_booted";
@@ -47,9 +48,11 @@ function boot() {
       siteOrigin: (window.location && window.location.origin) || "",
       reducedMotion: reducedMotion,
       skipBoot: skipBoot,
-      visitorInfo: buildVisitorInfo(promptUser)
+      visitorInfo: buildVisitorInfo(promptUser),
+      pinball: readPinballFlags()
     }
   });
+  const handlePinballIntent = createPinballBridge(app);
   const copyTimers = {};
 
   function focusPromptInput(scroll) {
@@ -106,11 +109,8 @@ function boot() {
         window.requestAnimationFrame(function () {
           if (viewport) viewport.scrollTop = 0;
         });
-      } else if (intent.kind === "startPinball") {
-        const stage = document.getElementById("pinball-stage");
-        if (stage && typeof stage.startPinball === "function") {
-          stage.startPinball();
-        }
+      } else {
+        handlePinballIntent(intent);
       }
     });
   }

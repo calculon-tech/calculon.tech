@@ -30,6 +30,7 @@ module Types exposing
 import Dict exposing (Dict)
 import Http
 import Json.Decode as Decode
+import Pinball.Types as Pinball
 import SiteConfig exposing (GitForge, GitProjectConfig, SiteConfig)
 import Time
 
@@ -104,6 +105,7 @@ type alias Flags =
     , reducedMotion : Bool
     , skipBoot : Bool
     , visitorInfo : String
+    , pinball : Pinball.PinballFlags
     }
 
 
@@ -228,6 +230,7 @@ type alias Model =
     , nextEntryId : Int
     , tabCycle : Maybe TabCycle
     , copiedKey : Maybe String
+    , pinball : Pinball.Model
     }
 
 
@@ -245,6 +248,7 @@ type Msg
     | ClearCopied String
     | BootTick Int
     | Tick Time.Posix
+    | PinballMsg Pinball.Msg
     | GotRepoMeta String (Result Http.Error RepoMetaPayload)
     | GotRepoCommits String (Result Http.Error CommitCountPayload)
     | GotRepoLangs String (Result Http.Error (Dict String Int))

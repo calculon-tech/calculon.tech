@@ -13,13 +13,13 @@ import Format
         , parseShellArgs
         , projectSlugHints
         )
+import Pinball
 import Ports
     exposing
         ( sendBlurCmd
         , sendOpenUrlCmd
         , sendScrollBottomCmd
         , sendScrollTopCmd
-        , sendStartPinballCmd
         )
 import SiteConfig exposing (SiteConfig)
 import Terminal.Boot exposing (finishBoot, scheduleBootTick)
@@ -366,12 +366,15 @@ executeCommand rawInput recordHist model =
                 let
                     ( m2, _ ) =
                         appendScrollEntry (Just trimmed) OutPinball modelWithHist
+
+                    ( nextPinball, pbCmd ) =
+                        Pinball.startGame m2.pinball
                 in
-                ( { m2 | isFocused = False }
+                ( { m2 | isFocused = False, pinball = nextPinball }
                 , Cmd.batch
                     [ sendBlurCmd
                     , sendScrollBottomCmd
-                    , sendStartPinballCmd
+                    , Cmd.map Types.PinballMsg pbCmd
                     ]
                 )
 

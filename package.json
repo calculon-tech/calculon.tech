@@ -4,7 +4,7 @@
   "license": "AGPL-3.0-only",
   "private": true,
   "scripts": {
-    "build": "mkdir -p dist/home && node scripts/build-config.mjs && elm make src/Main.elm --optimize --output=dist/home/app.js && cp dist/home/app.js dist/home/home.js && cp index.html privacy.html terms.html _headers dist/ && rm -rf dist/home/boot dist/home/pinball && cp -r home/calculon.css home/pinball.css home/boot home/pinball home/favicon.svg home/logo.svg home/mascot.svg dist/home/"
+    "build": "mkdir -p dist/home && node scripts/build-config.mjs && elm make src/Main.elm --optimize --output=dist/home/app.js && cp dist/home/app.js dist/home/home.js && cp index.html privacy.html terms.html _headers dist/ && rm -rf dist/home/boot dist/home/pinball && cp -r home/calculon.css home/pinball.css home/boot home/favicon.svg home/logo.svg home/mascot.svg dist/home/"
   },
   "devDependencies": {
     "elm": "0.19.2-0"

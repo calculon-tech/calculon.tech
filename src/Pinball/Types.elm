@@ -1,0 +1,434 @@
+module Pinball.Types exposing
+    ( Ball
+    , BoardRow
+    , BoardStatus
+    , Flipper
+    , Floater
+    , HitLogEntry
+    , LeaderboardPayload
+    , Led
+    , LedTone(..)
+    , MascotBumper
+    , Mode(..)
+    , Model
+    , Msg(..)
+    , Particle
+    , PinballFlags
+    , Playfield
+    , Point
+    , Rail
+    , ScanPayload
+    , Side(..)
+    , Target
+    , clampFloat
+    , decodeLeaderboardPayload
+    , decodeScanPayload
+    , easeOutCubic
+    , formatScore
+    , highScoreKey
+    , lerp
+    , minDesktopWidth
+    , nextRand
+    , shrinkScale
+    , submitOptKey
+    , usernameKey
+    )
+
+import Http
+import Json.Decode as Decode exposing (Decoder)
+import Set exposing (Set)
+import Time
+
+
+minDesktopWidth : Float
+minDesktopWidth =
+    1100
+
+
+shrinkScale : Float
+shrinkScale =
+    0.72
+
+
+highScoreKey : String
+highScoreKey =
+    "calculon_pinball_highscore"
+
+
+usernameKey : String
+usernameKey =
+    "calculon_pinball_username"
+
+
+submitOptKey : String
+submitOptKey =
+    "calculon_pinball_submit_opt"
+
+
+type alias PinballFlags =
+    { width : Float
+    , height : Float
+    , highScore : Int
+    , username : String
+    , submitOptIn : Bool
+    , nudged : Bool
+    }
+
+
+type Mode
+    = Idle
+    | Prompt
+    | Playing
+    | GameOver
+
+
+type Side
+    = LeftSide
+    | RightSide
+
+
+type LedTone
+    = LedGreen
+    | LedAmber
+    | LedGold
+
+
+type alias Point =
+    { x : Float
+    , y : Float
+    }
+
+
+type alias Playfield =
+    { width : Float
+    , height : Float
+    , statusH : Float
+    , leftWingW : Float
+    , rightWingW : Float
+    , idleWingW : Float
+    , tableLeft : Float
+    , tableRight : Float
+    , tableTop : Float
+    , tableBottom : Float
+    }
+
+
+type alias Flipper =
+    { side : Side
+    , baseX : Float
+    , baseY : Float
+    , parkedX : Float
+    , parkedY : Float
+    , parkedLen : Float
+    , deployedX : Float
+    , deployedY : Float
+    , deployedLen : Float
+    , x : Float
+    , y : Float
+    , length : Float
+    , radius : Float
+    , restAngle : Float
+    , activeAngle : Float
+    , angle : Float
+    , omega : Float
+    }
+
+
+type alias Rail =
+    { ax : Float
+    , ay : Float
+    , bx : Float
+    , by : Float
+    , isSlingshot : Bool
+    }
+
+
+type alias Target =
+    { x : Float
+    , y : Float
+    , w : Float
+    , h : Float
+    , word : String
+    , hitFlash : Float
+    , cooldown : Float
+    }
+
+
+type alias MascotBumper =
+    { x : Float
+    , y : Float
+    , r : Float
+    , hitFlash : Float
+    }
+
+
+type alias Ball =
+    { x : Float
+    , y : Float
+    , vx : Float
+    , vy : Float
+    , r : Float
+    , trail : List Point
+    }
+
+
+type alias Particle =
+    { x : Float
+    , y : Float
+    , vx : Float
+    , vy : Float
+    , life : Float
+    , size : Float
+    , bright : Bool
+    }
+
+
+type alias Floater =
+    { x : Float
+    , y : Float
+    , vy : Float
+    , life : Float
+    , text : String
+    }
+
+
+type alias HitLogEntry =
+    { word : String
+    , pts : Int
+    }
+
+
+type alias Led =
+    { id : Int
+    , label : String
+    , tone : LedTone
+    , steady : Bool
+    , period : Float
+    , nextToggle : Float
+    , on : Bool
+    , boostUntil : Float
+    }
+
+
+type alias BoardRow =
+    { rank : Int
+    , name : String
+    , score : Int
+    }
+
+
+type alias BoardStatus =
+    { text : String
+    , isErr : Bool
+    }
+
+
+type alias LeaderboardPayload =
+    { top : List BoardRow
+    , total : Int
+    , you : Maybe BoardRow
+    }
+
+
+type alias ScanPayload =
+    { targets : List Target
+    , mascotBumper : Maybe MascotBumper
+    }
+
+
+type alias Model =
+    { enabled : Bool
+    , isDesktop : Bool
+    , reducedMotion : Bool
+    , scoresUrl : String
+    , mode : Mode
+    , promptSide : Side
+    , tick : Int
+    , nowMs : Float
+    , clockPosix : Time.Posix
+    , timeZone : Time.Zone
+    , seed : Int
+    , deploy : Float
+    , deployTarget : Float
+    , playfield : Playfield
+    , flippers : List Flipper
+    , rails : List Rail
+    , targets : List Target
+    , mascotBumper : Maybe MascotBumper
+    , ball : Maybe Ball
+    , particles : List Particle
+    , floaters : List Floater
+    , leds : List Led
+    , leftPressed : Bool
+    , rightPressed : Bool
+    , leftPointers : Set Int
+    , rightPointers : Set Int
+    , score : Int
+    , highScore : Int
+    , balls : Int
+    , combo : Int
+    , hits : Int
+    , hitLog : List HitLogEntry
+    , lastHitMs : Float
+    , playSeconds : Float
+    , relaunchTimer : Float
+    , stuckTimer : Float
+    , launchDelay : Float
+    , nudged : Bool
+    , showNudge : Bool
+    , username : String
+    , usernameInput : String
+    , submitOptIn : Bool
+    , submitting : Bool
+    , boardLoaded : Bool
+    , globalBoard : List BoardRow
+    , globalTotal : Int
+    , globalYou : Maybe BoardRow
+    , boardStatus : Maybe BoardStatus
+    }
+
+
+type Msg
+    = Resized Int Int
+    | GotTimeZone Time.Zone
+    | GotInitialTime Time.Posix
+    | SysTick Time.Posix
+    | LedTick Time.Posix
+    | Frame Float
+    | TargetsScanned Decode.Value
+    | OpenPrompt Side
+    | StartGame
+    | ExitGame
+    | NudgeOrLaunch
+    | DismissNudge
+    | WingPointerDown Side
+    | PointerUpGlobal
+    | TouchFlipperDown Side Int
+    | TouchFlipperUp Side Int
+    | KeyDown String String
+    | KeyUp String String
+    | OptInToggled Bool
+    | UsernameChanged String
+    | SubmitScoreForm
+    | GotLeaderboard (Result Http.Error LeaderboardPayload)
+    | GotSubmitScore (Result String LeaderboardPayload)
+    | NoOp
+
+
+
+-- MATH & FORMATTING HELPERS
+
+
+clampFloat : Float -> Float -> Float -> Float
+clampFloat lo hi v =
+    if v < lo then
+        lo
+
+    else if v > hi then
+        hi
+
+    else
+        v
+
+
+lerp : Float -> Float -> Float -> Float
+lerp a b t =
+    a + (b - a) * t
+
+
+easeOutCubic : Float -> Float
+easeOutCubic t =
+    let
+        u =
+            1 - clampFloat 0 1 t
+    in
+    1 - u * u * u
+
+
+formatScore : Int -> String
+formatScore n =
+    String.padLeft 6 '0' (String.fromInt (max 0 n))
+
+
+nextRand : Int -> ( Float, Int )
+nextRand seed =
+    let
+        raw =
+            modBy 2147483647 (abs (seed * 48271 + 12345))
+
+        s =
+            if raw == 0 then
+                1
+
+            else
+                raw
+    in
+    ( toFloat s / 2147483647, s )
+
+
+
+-- DECODERS
+
+
+decodeTarget : Decoder Target
+decodeTarget =
+    Decode.map5
+        (\x y w h word ->
+            { x = x
+            , y = y
+            , w = w
+            , h = h
+            , word = word
+            , hitFlash = 0
+            , cooldown = 0
+            }
+        )
+        (Decode.field "x" Decode.float)
+        (Decode.field "y" Decode.float)
+        (Decode.field "w" Decode.float)
+        (Decode.field "h" Decode.float)
+        (Decode.field "word" Decode.string)
+
+
+decodeMascotBumper : Decoder MascotBumper
+decodeMascotBumper =
+    Decode.map3
+        (\x y r ->
+            { x = x
+            , y = y
+            , r = r
+            , hitFlash = 0
+            }
+        )
+        (Decode.field "x" Decode.float)
+        (Decode.field "y" Decode.float)
+        (Decode.field "r" Decode.float)
+
+
+decodeScanPayload : Decoder ScanPayload
+decodeScanPayload =
+    Decode.map2 ScanPayload
+        (Decode.field "targets" (Decode.list decodeTarget))
+        (Decode.field "mascotBumper" (Decode.nullable decodeMascotBumper))
+
+
+decodeBoardRow : Decoder BoardRow
+decodeBoardRow =
+    Decode.map3 BoardRow
+        (Decode.field "rank" Decode.int)
+        (Decode.field "name" Decode.string)
+        (Decode.field "score" Decode.int)
+
+
+decodeLeaderboardPayload : Decoder LeaderboardPayload
+decodeLeaderboardPayload =
+    Decode.map3
+        (\top maybeTotal you ->
+            { top = top
+            , total = Maybe.withDefault (List.length top) maybeTotal
+            , you = you
+            }
+        )
+        (Decode.oneOf [ Decode.field "top" (Decode.list decodeBoardRow), Decode.succeed [] ])
+        (Decode.maybe (Decode.field "total" Decode.int))
+        (Decode.oneOf [ Decode.field "you" (Decode.nullable decodeBoardRow), Decode.succeed Nothing ])

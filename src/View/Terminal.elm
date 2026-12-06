@@ -13,6 +13,7 @@ import Html.Attributes as Attr exposing (attribute, autocomplete, class, href, i
 import Html.Events exposing (onBlur, onClick, onFocus, onInput, onSubmit, preventDefaultOn)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
+import Pinball
 import SiteConfig
     exposing
         ( AvatarConfig(..)
@@ -41,7 +42,7 @@ import View.Output exposing (viewOutputBody, viewPromptPs1, viewScrollback)
 viewViewport : Model -> Html Msg
 viewViewport model =
     div [ class "term-home", id "term-viewport" ]
-        [ node "pinball-stage" [ class "pinball-stage", id "pinball-stage" ] []
+        [ Html.map PinballMsg (Pinball.view model.pinball)
         , main_
             [ class
                 (if model.isCleared then
