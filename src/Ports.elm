@@ -91,7 +91,7 @@ sendScrollTopCmd =
         )
 
 
-sendPinballScanCmd : { tableLeft : Float, tableRight : Float, tableTop : Float, tableBottom : Float } -> Cmd msg
+sendPinballScanCmd : { tableLeft : Float, tableRight : Float, tableTop : Float, tableBottom : Float, maxY : Float } -> Cmd msg
 sendPinballScanCmd bounds =
     sendIntent
         (Encode.object
@@ -100,6 +100,7 @@ sendPinballScanCmd bounds =
             , ( "tableRight", Encode.float bounds.tableRight )
             , ( "tableTop", Encode.float bounds.tableTop )
             , ( "tableBottom", Encode.float bounds.tableBottom )
+            , ( "maxY", Encode.float bounds.maxY )
             ]
         )
 

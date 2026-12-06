@@ -1,8 +1,14 @@
 module Pinball.Physics exposing
     ( StepOutcome
+    , TableGeometry
     , buildGeometry
+    , buildMascotGuards
     , computePlayfield
-    , launchBall
+    , firePlunger
+    , loadBallOnPlunger
+    , plungerBallY
+    , plungerDividerX
+    , plungerLaneCenterX
     , segmentClosestPoint
     , solveElbow
     , spawnParticles
@@ -13,6 +19,7 @@ import Pinball.Rack exposing (pulseAllLeds, pulseLed)
 import Pinball.Types
     exposing
         ( Ball
+        , BallState(..)
         , Flipper
         , Floater
         , MascotBumper
@@ -21,13 +28,16 @@ import Pinball.Types
         , Particle
         , Playfield
         , Point
+        , PopBumper
         , Rail
         , Side(..)
         , Target
+        , Tunnel
         , clampFloat
         , easeOutCubic
         , lerp
         , nextRand
+        , plungerLaneWidth
         , shrinkScale
         )
 
@@ -41,9 +51,37 @@ type alias StepOutcome =
     }
 
 
+type alias TableGeometry =
+    { flippers : List Flipper
+    , rails : List Rail
+    , tunnels : List Tunnel
+    , popBumpers : List PopBumper
+    }
+
+
 hypot : Float -> Float -> Float
 hypot dx dy =
     sqrt (dx * dx + dy * dy)
+
+
+plungerDividerX : Playfield -> Float
+plungerDividerX pf =
+    pf.tableRight - plungerLaneWidth
+
+
+plungerLaneCenterX : Playfield -> Float
+plungerLaneCenterX pf =
+    pf.tableRight - plungerLaneWidth / 2
+
+
+plungerRestY : Playfield -> Float
+plungerRestY pf =
+    pf.tableBottom - 76
+
+
+plungerBallY : Playfield -> Float -> Float
+plungerBallY pf charge =
+    plungerRestY pf + clampFloat 0 1 charge * 32
 
 
 segmentClosestPoint : Float -> Float -> Float -> Float -> Float -> Float -> Point
@@ -133,7 +171,7 @@ computePlayfield w h isDesktop playing =
                 toFloat (round (baseTermW * shrinkScale))
 
             tableW =
-                clampFloat 540 (min 680 (w - 420)) (shrunkTermW + 52)
+                clampFloat 540 (min 680 (w - 420)) (shrunkTermW + 64)
 
             tableLeft =
                 toFloat (round ((w - tableW) / 2))
@@ -192,7 +230,31 @@ computePlayfield w h isDesktop playing =
         }
 
 
-buildGeometry : Playfield -> Bool -> Float -> List Flipper -> ( List Flipper, List Rail )
+buildMascotGuards : Maybe MascotBumper -> List Rail
+buildMascotGuards maybeMascot =
+    case maybeMascot of
+        Nothing ->
+            []
+
+        Just mb ->
+            [ -- Bottom-left angled deflector rail
+              { ax = mb.x - mb.r - 16
+              , ay = mb.y + mb.r + 4
+              , bx = mb.x - mb.r * 0.35
+              , by = mb.y + mb.r + 22
+              , isSlingshot = False
+              }
+            , -- Right-side angled deflector rail forming narrow skill-shot channel
+              { ax = mb.x + mb.r + 22
+              , ay = mb.y - mb.r * 0.25
+              , bx = mb.x + mb.r + 12
+              , by = mb.y + mb.r + 12
+              , isSlingshot = False
+              }
+            ]
+
+
+buildGeometry : Playfield -> Bool -> Float -> List Flipper -> TableGeometry
 buildGeometry pf isDesktop deploy prevFlippers =
     let
         w =
@@ -204,6 +266,9 @@ buildGeometry pf isDesktop deploy prevFlippers =
         tr =
             pf.tableRight
 
+        playRight =
+            plungerDividerX pf
+
         tt =
             pf.tableTop
 
@@ -211,10 +276,10 @@ buildGeometry pf isDesktop deploy prevFlippers =
             pf.tableBottom
 
         centerX =
-            (tl + tr) / 2
+            (tl + playRight) / 2
 
-        tableW =
-            tr - tl
+        playW =
+            playRight - tl
 
         eased =
             easeOutCubic deploy
@@ -223,10 +288,10 @@ buildGeometry pf isDesktop deploy prevFlippers =
             if isDesktop then
                 let
                     fLen =
-                        clampFloat 102 128 (tableW * 0.21)
+                        clampFloat 98 124 (playW * 0.21)
 
                     dGap =
-                        toFloat (round (fLen + 26))
+                        toFloat (round (fLen + 25))
 
                     pLen =
                         clampFloat 62 92 (pf.idleWingW * 0.44)
@@ -246,13 +311,13 @@ buildGeometry pf isDesktop deploy prevFlippers =
             else
                 let
                     fLen =
-                        clampFloat 72 118 (tableW * 0.34)
+                        clampFloat 68 112 (playW * 0.34)
 
                     dGap =
-                        toFloat (round (fLen + 20))
+                        toFloat (round (fLen + 19))
 
                     pLen =
-                        clampFloat 58 84 (tableW * 0.24)
+                        clampFloat 58 84 (playW * 0.24)
                 in
                 { flipperLen = fLen
                 , drainHalfGap = dGap
@@ -345,17 +410,87 @@ buildGeometry pf isDesktop deploy prevFlippers =
                 66
 
         rails =
-            [ { ax = tl, ay = cfg.deployedY - chuteDrop, bx = deployedLeftX - 3, by = cfg.deployedY - 2, isSlingshot = False }
-            , { ax = tr, ay = cfg.deployedY - chuteDrop, bx = deployedRightX + 3, by = cfg.deployedY - 2, isSlingshot = False }
-            , { ax = tl, ay = tt + corner, bx = tl + corner, by = tt, isSlingshot = False }
+            [ -- Left & right flipper inlane chutes
+              { ax = tl, ay = cfg.deployedY - chuteDrop, bx = deployedLeftX - 3, by = cfg.deployedY - 2, isSlingshot = False }
+            , { ax = playRight, ay = cfg.deployedY - chuteDrop, bx = deployedRightX + 3, by = cfg.deployedY - 2, isSlingshot = False }
+            , -- Top corner arches
+              { ax = tl, ay = tt + corner, bx = tl + corner, by = tt, isSlingshot = False }
             , { ax = tr - corner, ay = tt, bx = tr, by = tt + corner, isSlingshot = False }
-            , { ax = tl, ay = cfg.deployedY - 190, bx = tl + 14, by = cfg.deployedY - 156, isSlingshot = True }
+            , -- Inner plunger-lane divider wall
+              { ax = playRight, ay = tt + corner + 22, bx = playRight, by = tb, isSlingshot = False }
+            , -- Left & right slingshots
+              { ax = tl, ay = cfg.deployedY - 190, bx = tl + 14, by = cfg.deployedY - 156, isSlingshot = True }
             , { ax = tl + 14, ay = cfg.deployedY - 156, bx = tl, by = cfg.deployedY - 122, isSlingshot = True }
-            , { ax = tr, ay = cfg.deployedY - 190, bx = tr - 14, by = cfg.deployedY - 156, isSlingshot = True }
-            , { ax = tr - 14, ay = cfg.deployedY - 156, bx = tr, by = cfg.deployedY - 122, isSlingshot = True }
+            , { ax = playRight, ay = cfg.deployedY - 190, bx = playRight - 14, by = cfg.deployedY - 156, isSlingshot = True }
+            , { ax = playRight - 14, ay = cfg.deployedY - 156, bx = playRight, by = cfg.deployedY - 122, isSlingshot = True }
+            ]
+
+        tunnelY =
+            tt + (tb - tt) * 0.33
+
+        tunnelInset =
+            if isDesktop then
+                28
+
+            else
+                22
+
+        tunnelR =
+            if isDesktop then
+                14
+
+            else
+                12
+
+        tunnels =
+            [ { x = tl + tunnelInset
+              , y = tunnelY
+              , r = tunnelR
+              , label = "TTY1"
+              , pulse = 0
+              }
+            , { x = playRight - tunnelInset
+              , y = tunnelY
+              , r = tunnelR
+              , label = "TTY2"
+              , pulse = 0
+              }
+            ]
+
+        bumperY =
+            tb
+                - (if isDesktop then
+                    245
+
+                   else
+                    198
+                  )
+
+        bumperR =
+            if isDesktop then
+                18
+
+            else
+                14
+
+        popBumpers =
+            [ { x = tl + playW * 0.2
+              , y = bumperY
+              , r = bumperR
+              , hitFlash = 0
+              }
+            , { x = playRight - playW * 0.2
+              , y = bumperY
+              , r = bumperR
+              , hitFlash = 0
+              }
             ]
     in
-    ( [ leftFlipper, rightFlipper ], rails )
+    { flippers = [ leftFlipper, rightFlipper ]
+    , rails = rails
+    , tunnels = tunnels
+    , popBumpers = popBumpers
+    }
 
 
 spawnParticles : Float -> Float -> Int -> Bool -> Int -> List Particle -> ( List Particle, Int )
@@ -397,60 +532,81 @@ spawnParticles x y count bright seed existing =
     go count seed existing
 
 
-launchBall : Model -> Model
-launchBall model =
+loadBallOnPlunger : Model -> Model
+loadBallOnPlunger model =
     let
         pf =
             model.playfield
 
-        launchFromRight =
-            modBy 2 model.balls == 1
-
-        x =
-            if launchFromRight then
-                pf.tableRight - 22
-
-            else
-                pf.tableLeft + 22
-
-        y =
-            pf.tableBottom - 140
-
-        ( r1, s1 ) =
-            nextRand model.seed
-
-        ( r2, s2 ) =
-            nextRand s1
-
-        vx =
-            if launchFromRight then
-                -(190 + r1 * 110)
-
-            else
-                190 + r1 * 110
-
-        vy =
-            -(760 + r2 * 140)
-
-        ( nextParticles, s3 ) =
-            spawnParticles x y 10 True s2 model.particles
-
+        newBall : Ball
         newBall =
-            { x = x
-            , y = y
-            , vx = vx
-            , vy = vy
+            { x = plungerLaneCenterX pf
+            , y = plungerBallY pf 0
+            , vx = 0
+            , vy = 0
             , r = 8.5
             , trail = []
+            , exitedLane = False
+            , tunnelCooldown = 0
             }
     in
     { model
         | ball = Just newBall
+        , ballState = OnPlunger
+        , plungerCharge = 0
+        , plungerHeld = False
         , stuckTimer = 0
-        , seed = s3
-        , particles = nextParticles
-        , leds = pulseLed "10G" model.nowMs model.leds
+        , relaunchTimer = 0
     }
+
+
+firePlunger : Model -> Model
+firePlunger model =
+    if model.mode /= Playing || model.ballState /= OnPlunger then
+        { model | plungerHeld = False }
+
+    else
+        let
+            pf =
+                model.playfield
+
+            charge =
+                clampFloat 0 1 model.plungerCharge
+
+            bx =
+                plungerLaneCenterX pf
+
+            by =
+                plungerBallY pf charge
+
+            vy =
+                -(860 + charge * 460)
+
+            ( nextParticles, nextSeed ) =
+                spawnParticles bx (by + 8) 12 True model.seed model.particles
+
+            firedBall : Ball
+            firedBall =
+                { x = bx
+                , y = by
+                , vx = 0
+                , vy = vy
+                , r = 8.5
+                , trail = []
+                , exitedLane = False
+                , tunnelCooldown = 0
+                }
+        in
+        { model
+            | ball = Just firedBall
+            , ballState = InPlay
+            , plungerCharge = 0
+            , plungerHeld = False
+            , stuckTimer = 0
+            , seed = nextSeed
+            , particles = nextParticles
+            , leds = pulseLed "10G" model.nowMs model.leds
+        }
 
 
 awardPoints : Int -> Float -> Float -> String -> Maybe String -> StepOutcome -> StepOutcome
@@ -581,11 +737,44 @@ stepPhysics dt model0 =
                 && model0.globalYou
                 == Nothing
 
+        -- Update plunger charge when holding launcher on plunger
+        ( nextCharge, ballOnPlunger ) =
+            if playing && model0.ballState == OnPlunger then
+                let
+                    ch =
+                        if model0.plungerHeld then
+                            min 1 (model0.plungerCharge + dt * 0.95)
+
+                        else
+                            max 0 (model0.plungerCharge - dt * 4.5)
+
+                    pf =
+                        model0.playfield
+
+                    bUpdated =
+                        Just
+                            { x = plungerLaneCenterX pf
+                            , y = plungerBallY pf ch
+                            , vx = 0
+                            , vy = 0
+                            , r = 8.5
+                            , trail = []
+                            , exitedLane = False
+                            , tunnelCooldown = 0
+                            }
+                in
+                ( ch, bUpdated )
+
+            else
+                ( model0.plungerCharge, model0.ball )
+
         model1 =
             { model0
                 | deploy = nextDeploy
                 , flippers = deployedFlippers
                 , playSeconds = nextPlaySeconds
+                , plungerCharge = nextCharge
+                , ball = ballOnPlunger
                 , nudged = model0.nudged || shouldNudge
                 , showNudge = model0.showNudge || shouldNudge
                 , leds =
@@ -605,11 +794,14 @@ stepPhysics dt model0 =
             , newHighScore = Nothing
             }
 
+        afterTunnel =
+            stepTunnelTravel dt initOutcome
+
         sdt =
             dt / 4
 
         afterSubsteps =
-            initOutcome
+            afterTunnel
                 |> runSubstep sdt
                 |> runSubstep sdt
                 |> runSubstep sdt
@@ -620,6 +812,11 @@ stepPhysics dt model0 =
 
         mFinal =
             afterTrailAndStuck.model
+
+        decayedBall =
+            Maybe.map
+                (\b -> { b | tunnelCooldown = max 0 (b.tunnelCooldown - dt) })
+                mFinal.ball
 
         decayedTargets =
             List.map
@@ -635,6 +832,16 @@ stepPhysics dt model0 =
             Maybe.map
                 (\mb -> { mb | hitFlash = max 0 (mb.hitFlash - dt * 2.5) })
                 mFinal.mascotBumper
+
+        decayedPopBumpers =
+            List.map
+                (\pb -> { pb | hitFlash = max 0 (pb.hitFlash - dt * 3.2) })
+                mFinal.popBumpers
+
+        decayedTunnels =
+            List.map
+                (\tn -> { tn | pulse = max 0 (tn.pulse - dt * 2.0) })
+                mFinal.tunnels
 
         decayedParticles =
             List.filterMap
@@ -679,12 +886,108 @@ stepPhysics dt model0 =
     { afterTrailAndStuck
         | model =
             { mFinal
-                | targets = decayedTargets
+                | ball = decayedBall
+                , targets = decayedTargets
                 , mascotBumper = decayedMascot
+                , popBumpers = decayedPopBumpers
+                , tunnels = decayedTunnels
                 , particles = decayedParticles
                 , floaters = decayedFloaters
             }
     }
+
+
+stepTunnelTravel : Float -> StepOutcome -> StepOutcome
+stepTunnelTravel dt outcome =
+    let
+        m =
+            outcome.model
+    in
+    if m.mode /= Playing then
+        outcome
+
+    else
+        case m.ballState of
+            InTunnel info ->
+                let
+                    rem =
+                        info.timer - dt
+                in
+                if rem <= 0 then
+                    let
+                        exitTunnel =
+                            m.tunnels
+                                |> List.drop info.exitIdx
+                                |> List.head
+                                |> Maybe.withDefault { x = (m.playfield.tableLeft + plungerDividerX m.playfield) / 2, y = m.playfield.tableTop + 140, r = 14, label = "TTY", pulse = 1 }
+
+                        ( r1, s1 ) =
+                            nextRand m.seed
+
+                        ( r2, s2 ) =
+                            nextRand s1
+
+                        kickDirX =
+                            if info.exitIdx == 0 then
+                                1
+
+                            else
+                                -1
+
+                        vx =
+                            kickDirX * (270 + r1 * 130)
+
+                        vy =
+                            -(140 + r2 * 140)
+
+                        ( nextParts, s3 ) =
+                            spawnParticles exitTunnel.x exitTunnel.y 14 True s2 m.particles
+
+                        pulsedTunnels =
+                            List.indexedMap
+                                (\i tn ->
+                                    if i == info.exitIdx then
+                                        { tn | pulse = 1 }
+
+                                    else
+                                        tn
+                                )
+                                m.tunnels
+
+                        ejectedBall : Ball
+                        ejectedBall =
+                            { x = exitTunnel.x
+                            , y = exitTunnel.y
+                            , vx = vx
+                            , vy = vy
+                            , r = 8.5
+                            , trail = []
+                            , exitedLane = True
+                            , tunnelCooldown = 0.75
+                            }
+                    in
+                    { outcome
+                        | model =
+                            { m
+                                | ball = Just ejectedBall
+                                , ballState = InPlay
+                                , tunnels = pulsedTunnels
+                                , particles = nextParts
+                                , seed = s3
+                                , leds = pulseLed "10G" m.nowMs m.leds
+                            }
+                    }
+
+                else
+                    { outcome
+                        | model =
+                            { m
+                                | ballState = InTunnel { info | timer = rem }
+                            }
+                    }
+
+            _ ->
+                outcome
 
 
 runSubstep : Float -> StepOutcome -> StepOutcome
@@ -747,45 +1050,81 @@ runSubstep sdt outcome =
         { outcome | model = m1 }
 
     else
-        case m1.ball of
-            Nothing ->
-                if m1.relaunchTimer > 0 then
-                    let
-                        nextTimer =
-                            m1.relaunchTimer - sdt
-                    in
-                    if nextTimer <= 0 && m1.balls > 0 then
-                        { outcome | model = launchBall { m1 | relaunchTimer = 0 } }
+        case m1.ballState of
+            OnPlunger ->
+                { outcome | model = m1 }
 
-                    else
-                        { outcome | model = { m1 | relaunchTimer = nextTimer } }
+            InTunnel _ ->
+                { outcome | model = m1 }
 
-                else
-                    { outcome | model = m1 }
+            InPlay ->
+                case m1.ball of
+                    Nothing ->
+                        if m1.relaunchTimer > 0 then
+                            let
+                                nextTimer =
+                                    m1.relaunchTimer - sdt
+                            in
+                            if nextTimer <= 0 && m1.balls > 0 then
+                                { outcome | model = loadBallOnPlunger m1 }
 
-            Just b0 ->
-                let
-                    vy1 =
-                        (b0.vy + 760 * sdt) * (0.998 ^ (sdt * 60))
+                            else
+                                { outcome | model = { m1 | relaunchTimer = nextTimer } }
 
-                    vx1 =
-                        b0.vx * (0.996 ^ (sdt * 60))
+                        else
+                            { outcome | model = m1 }
 
-                    bMoved =
-                        { b0
-                            | x = b0.x + vx1 * sdt
-                            , y = b0.y + vy1 * sdt
-                            , vx = vx1
-                            , vy = vy1
-                        }
-                in
-                { outcome | model = { m1 | ball = Just bMoved } }
-                    |> collideWalls
-                    |> collideRails
-                    |> collideFlippers
-                    |> collideMascot
-                    |> collideTargets
-                    |> capSpeedAndCheckDrain
+                    Just b0 ->
+                        let
+                            pf =
+                                m1.playfield
+
+                            corner =
+                                if m1.isDesktop then
+                                    62
+
+                                else
+                                    42
+
+                            -- Lighter gravity while traveling up the plunger lane so even a quick tap clears tall screens
+                            gravity =
+                                if not b0.exitedLane then
+                                    360
+
+                                else
+                                    760
+
+                            vy1 =
+                                (b0.vy + gravity * sdt) * (0.998 ^ (sdt * 60))
+
+                            -- Gentle leftward arch deflection at the top-right corner
+                            archKickX =
+                                if not b0.exitedLane && b0.y < pf.tableTop + corner + 28 then
+                                    -520 * sdt
+
+                                else
+                                    0
+
+                            vx1 =
+                                (b0.vx + archKickX) * (0.996 ^ (sdt * 60))
+
+                            bMoved =
+                                { b0
+                                    | x = b0.x + vx1 * sdt
+                                    , y = b0.y + vy1 * sdt
+                                    , vx = vx1
+                                    , vy = vy1
+                                }
+                        in
+                        { outcome | model = { m1 | ball = Just bMoved } }
+                            |> collideWalls
+                            |> collideRails
+                            |> collideFlippers
+                            |> collidePopBumpers
+                            |> collideMascot
+                            |> collideTunnels
+                            |> collideTargets
+                            |> capSpeedAndCheckDrain
 
 
 collideWalls : StepOutcome -> StepOutcome
@@ -796,6 +1135,9 @@ collideWalls outcome =
 
         pf =
             m.playfield
+
+        playRight =
+            plungerDividerX pf
     in
     case m.ball of
         Nothing ->
@@ -803,19 +1145,34 @@ collideWalls outcome =
 
         Just b0 ->
             let
+                -- Mark ball as having exited the plunger lane once it clears the divider into the main playfield
+                bExit =
+                    if not b0.exitedLane && b0.x < playRight - b0.r - 2 then
+                        { b0 | exitedLane = True }
+
+                    else
+                        b0
+
+                rightBound =
+                    if bExit.exitedLane then
+                        playRight
+
+                    else
+                        pf.tableRight
+
                 ( b1, leds1 ) =
-                    if b0.x - b0.r < pf.tableLeft then
-                        ( { b0 | x = pf.tableLeft + b0.r, vx = abs b0.vx * 0.88 }
+                    if bExit.x - bExit.r < pf.tableLeft then
+                        ( { bExit | x = pf.tableLeft + bExit.r, vx = abs bExit.vx * 0.88 }
                         , pulseLed "PORT" m.nowMs m.leds
                         )
 
-                    else if b0.x + b0.r > pf.tableRight then
-                        ( { b0 | x = pf.tableRight - b0.r, vx = -(abs b0.vx) * 0.88 }
+                    else if bExit.x + bExit.r > rightBound then
+                        ( { bExit | x = rightBound - bExit.r, vx = -(abs bExit.vx) * 0.88 }
                         , pulseLed "PORT" m.nowMs m.leds
                         )
 
                     else
-                        ( b0, m.leds )
+                        ( bExit, m.leds )
 
                 ( b2, leds2 ) =
                     if b1.y - b1.r < pf.tableTop then
@@ -841,6 +1198,9 @@ collideRails outcome =
 
         Just initialBall ->
             let
+                allRails =
+                    m0.rails ++ m0.mascotGuards
+
                 res =
                     List.foldl
                         (\rail acc ->
@@ -918,7 +1278,7 @@ collideRails outcome =
                                 acc
                         )
                         { ball = initialBall, particles = m0.particles, seed = m0.seed, leds = m0.leds }
-                        m0.rails
+                        allRails
             in
             { outcome
                 | model =
@@ -1064,6 +1424,83 @@ collideFlippers outcome =
             }
 
 
+collidePopBumpers : StepOutcome -> StepOutcome
+collidePopBumpers outcome =
+    let
+        m =
+            outcome.model
+    in
+    case m.ball of
+        Nothing ->
+            outcome
+
+        Just b ->
+            let
+                scan rest acc =
+                    case rest of
+                        [] ->
+                            outcome
+
+                        pb :: tailBumpers ->
+                            let
+                                dx =
+                                    b.x - pb.x
+
+                                dy =
+                                    b.y - pb.y
+
+                                dist =
+                                    hypot dx dy
+
+                                minDist =
+                                    b.r + pb.r
+                            in
+                            if dist < minDist && dist > 0.0001 then
+                                let
+                                    nx =
+                                        dx / dist
+
+                                    ny =
+                                        dy / dist
+
+                                    bx =
+                                        pb.x + nx * minDist
+
+                                    by =
+                                        pb.y + ny * minDist
+
+                                    speedOut =
+                                        max 560 (hypot b.vx b.vy * 1.18)
+
+                                    nextBall =
+                                        { b | x = bx, y = by, vx = nx * speedOut, vy = ny * speedOut }
+
+                                    ( nextParts, nextSeed ) =
+                                        spawnParticles bx by 10 True m.seed m.particles
+
+                                    nextBumpers =
+                                        List.reverse acc ++ ({ pb | hitFlash = 1 } :: tailBumpers)
+
+                                    updatedOutcome =
+                                        { outcome
+                                            | model =
+                                                { m
+                                                    | ball = Just nextBall
+                                                    , popBumpers = nextBumpers
+                                                    , particles = nextParts
+                                                    , seed = nextSeed
+                                                    , leds = pulseLed "ACT" m.nowMs m.leds
+                                                }
+                                        }
+                                in
+                                awardPoints 25 pb.x (pb.y - pb.r) "BUMPER" Nothing updatedOutcome
+
+                            else
+                                scan tailBumpers (pb :: acc)
+            in
+            scan m.popBumpers []
+
+
 collideMascot : StepOutcome -> StepOutcome
 collideMascot outcome =
     let
@@ -1100,7 +1537,7 @@ collideMascot outcome =
                         mb.y + mny * mMin
 
                     speedOut =
-                        max 540 (hypot b.vx b.vy * 1.15)
+                        max 580 (hypot b.vx b.vy * 1.2)
 
                     nextBall =
                         { b | x = bx, y = by, vx = mnx * speedOut, vy = mny * speedOut }
@@ -1113,7 +1550,7 @@ collideMascot outcome =
                             1
 
                     ( nextParts, nextSeed ) =
-                        spawnParticles bx by 16 True m.seed m.particles
+                        spawnParticles bx by 28 True m.seed m.particles
 
                     updatedOutcome =
                         { outcome
@@ -1129,11 +1566,11 @@ collideMascot outcome =
                         }
                 in
                 awardPoints
-                    100
+                    500
                     mb.x
                     (mb.y - mb.r)
-                    "MASCOT"
-                    (Just ("MASCOT +" ++ String.fromInt (100 * nextCombo)))
+                    "JACKPOT"
+                    (Just ("JACKPOT +" ++ String.fromInt (500 * nextCombo)))
                     updatedOutcome
 
             else
@@ -1143,8 +1580,8 @@ collideMascot outcome =
             outcome
 
 
-collideTargets : StepOutcome -> StepOutcome
-collideTargets outcome =
+collideTunnels : StepOutcome -> StepOutcome
+collideTunnels outcome =
     let
         m =
             outcome.model
@@ -1154,136 +1591,220 @@ collideTargets outcome =
             outcome
 
         Just b ->
-            let
-                scan rest acc =
-                    case rest of
-                        [] ->
-                            outcome
+            if not b.exitedLane || b.tunnelCooldown > 0 || m.ballState /= InPlay then
+                outcome
 
-                        tg :: tailTargets ->
-                            if tg.cooldown > 0 then
-                                scan tailTargets (tg :: acc)
+            else
+                let
+                    scan idx rest =
+                        case rest of
+                            [] ->
+                                outcome
 
-                            else
+                            tn :: tailTunnels ->
                                 let
-                                    cx =
-                                        clampFloat tg.x (tg.x + tg.w) b.x
+                                    dx =
+                                        b.x - tn.x
 
-                                    cy =
-                                        clampFloat tg.y (tg.y + tg.h) b.y
+                                    dy =
+                                        b.y - tn.y
 
-                                    tdx =
-                                        b.x - cx
-
-                                    tdy =
-                                        b.y - cy
-
-                                    tdistSq =
-                                        tdx * tdx + tdy * tdy
+                                    dist =
+                                        hypot dx dy
                                 in
-                                if tdistSq < b.r * b.r then
+                                if dist < tn.r + b.r * 0.35 then
                                     let
-                                        hit =
-                                            if tdistSq > 0.0001 then
-                                                let
-                                                    tdist =
-                                                        sqrt tdistSq
-
-                                                    nx =
-                                                        tdx / tdist
-
-                                                    ny =
-                                                        tdy / tdist
-                                                in
-                                                { nx = nx, ny = ny, bx = cx + nx * b.r, by = cy + ny * b.r }
+                                        exitIdx =
+                                            if idx == 0 then
+                                                1
 
                                             else
-                                                let
-                                                    dl =
-                                                        abs (b.x - tg.x)
+                                                0
 
-                                                    dr =
-                                                        abs (tg.x + tg.w - b.x)
-
-                                                    dt2 =
-                                                        abs (b.y - tg.y)
-
-                                                    db =
-                                                        abs (tg.y + tg.h - b.y)
-
-                                                    mn =
-                                                        min (min dl dr) (min dt2 db)
-                                                in
-                                                if mn == dt2 then
-                                                    { nx = 0, ny = -1, bx = b.x, by = tg.y - b.r }
-
-                                                else if mn == db then
-                                                    { nx = 0, ny = 1, bx = b.x, by = tg.y + tg.h + b.r }
-
-                                                else if mn == dl then
-                                                    { nx = -1, ny = 0, bx = tg.x - b.r, by = b.y }
-
-                                                else
-                                                    { nx = 1, ny = 0, bx = tg.x + tg.w + b.r, by = b.y }
-
-                                        tvn =
-                                            b.vx * hit.nx + b.vy * hit.ny
-
-                                        ( vxFinal, vyFinal, seed1 ) =
-                                            if tvn < 0 then
-                                                let
-                                                    ( r1, s1 ) =
-                                                        nextRand m.seed
-
-                                                    vxA =
-                                                        b.vx - 2.02 * tvn * hit.nx + (r1 - 0.5) * 75
-
-                                                    vyA =
-                                                        b.vy - 2.02 * tvn * hit.ny
-
-                                                    curSpd =
-                                                        hypot vxA vyA
-                                                in
-                                                if curSpd < 300 then
-                                                    let
-                                                        sc =
-                                                            300 / max curSpd 1
-                                                    in
-                                                    ( vxA * sc, vyA * sc, s1 )
-
-                                                else
-                                                    ( vxA, vyA, s1 )
+                                        nextCombo =
+                                            if m.nowMs - m.lastHitMs < 1400 then
+                                                min 5 (m.combo + 1)
 
                                             else
-                                                ( b.vx, b.vy, m.seed )
+                                                1
 
-                                        hitTarget =
-                                            { tg | hitFlash = 1, cooldown = 0.14 }
+                                        ( nextParts, nextSeed ) =
+                                            spawnParticles tn.x tn.y 12 True m.seed m.particles
 
-                                        newTargets =
-                                            List.reverse acc ++ (hitTarget :: tailTargets)
+                                        pulsedTunnels =
+                                            List.map (\t -> { t | pulse = 1 }) m.tunnels
 
-                                        ( nextParts, seed2 ) =
-                                            spawnParticles cx cy 6 False seed1 m.particles
-
-                                        nextOutcome =
+                                        updatedOutcome =
                                             { outcome
                                                 | model =
                                                     { m
-                                                        | ball = Just { b | x = hit.bx, y = hit.by, vx = vxFinal, vy = vyFinal }
-                                                        , targets = newTargets
+                                                        | ballState = InTunnel { exitIdx = exitIdx, timer = 0.55 }
+                                                        , tunnels = pulsedTunnels
                                                         , particles = nextParts
-                                                        , seed = seed2
+                                                        , seed = nextSeed
                                                         , leds = pulseLed "PORT" m.nowMs m.leds
                                                     }
                                             }
                                     in
-                                    awardPoints 10 cx cy tg.word Nothing nextOutcome
+                                    awardPoints
+                                        50
+                                        tn.x
+                                        (tn.y - tn.r)
+                                        ("WARP " ++ tn.label)
+                                        (Just ("WARP +" ++ String.fromInt (50 * nextCombo)))
+                                        updatedOutcome
 
                                 else
+                                    scan (idx + 1) tailTunnels
+                in
+                scan 0 m.tunnels
+
+
+collideTargets : StepOutcome -> StepOutcome
+collideTargets outcome =
+    let
+        m =
+            outcome.model
+    in
+    if m.ballState /= InPlay then
+        outcome
+
+    else
+        case m.ball of
+            Nothing ->
+                outcome
+
+            Just b ->
+                let
+                    scan rest acc =
+                        case rest of
+                            [] ->
+                                outcome
+
+                            tg :: tailTargets ->
+                                if tg.cooldown > 0 then
                                     scan tailTargets (tg :: acc)
-            in
-            scan m.targets []
+
+                                else
+                                    let
+                                        cx =
+                                            clampFloat tg.x (tg.x + tg.w) b.x
+
+                                        cy =
+                                            clampFloat tg.y (tg.y + tg.h) b.y
+
+                                        tdx =
+                                            b.x - cx
+
+                                        tdy =
+                                            b.y - cy
+
+                                        tdistSq =
+                                            tdx * tdx + tdy * tdy
+                                    in
+                                    if tdistSq < b.r * b.r then
+                                        let
+                                            hit =
+                                                if tdistSq > 0.0001 then
+                                                    let
+                                                        tdist =
+                                                            sqrt tdistSq
+
+                                                        nx =
+                                                            tdx / tdist
+
+                                                        ny =
+                                                            tdy / tdist
+                                                    in
+                                                    { nx = nx, ny = ny, bx = cx + nx * b.r, by = cy + ny * b.r }
+
+                                                else
+                                                    let
+                                                        dl =
+                                                            abs (b.x - tg.x)
+
+                                                        dr =
+                                                            abs (tg.x + tg.w - b.x)
+
+                                                        dt2 =
+                                                            abs (b.y - tg.y)
+
+                                                        db =
+                                                            abs (tg.y + tg.h - b.y)
+
+                                                        mn =
+                                                            min (min dl dr) (min dt2 db)
+                                                    in
+                                                    if mn == dt2 then
+                                                        { nx = 0, ny = -1, bx = b.x, by = tg.y - b.r }
+
+                                                    else if mn == db then
+                                                        { nx = 0, ny = 1, bx = b.x, by = tg.y + tg.h + b.r }
+
+                                                    else if mn == dl then
+                                                        { nx = -1, ny = 0, bx = tg.x - b.r, by = b.y }
+
+                                                    else
+                                                        { nx = 1, ny = 0, bx = tg.x + tg.w + b.r, by = b.y }
+
+                                            tvn =
+                                                b.vx * hit.nx + b.vy * hit.ny
+
+                                            ( vxFinal, vyFinal, seed1 ) =
+                                                if tvn < 0 then
+                                                    let
+                                                        ( r1, s1 ) =
+                                                            nextRand m.seed
+
+                                                        vxA =
+                                                            b.vx - 2.02 * tvn * hit.nx + (r1 - 0.5) * 75
+
+                                                        vyA =
+                                                            b.vy - 2.02 * tvn * hit.ny
+
+                                                        curSpd =
+                                                            hypot vxA vyA
+                                                    in
+                                                    if curSpd < 300 then
+                                                        let
+                                                            sc =
+                                                                300 / max curSpd 1
+                                                        in
+                                                        ( vxA * sc, vyA * sc, s1 )
+
+                                                    else
+                                                        ( vxA, vyA, s1 )
+
+                                                else
+                                                    ( b.vx, b.vy, m.seed )
+
+                                            hitTarget =
+                                                { tg | hitFlash = 1, cooldown = 0.14 }
+
+                                            newTargets =
+                                                List.reverse acc ++ (hitTarget :: tailTargets)
+
+                                            ( nextParts, seed2 ) =
+                                                spawnParticles cx cy 6 False seed1 m.particles
+
+                                            nextOutcome =
+                                                { outcome
+                                                    | model =
+                                                        { m
+                                                            | ball = Just { b | x = hit.bx, y = hit.by, vx = vxFinal, vy = vyFinal }
+                                                            , targets = newTargets
+                                                            , particles = nextParts
+                                                            , seed = seed2
+                                                            , leds = pulseLed "PORT" m.nowMs m.leds
+                                                        }
+                                                }
+                                        in
+                                        awardPoints 10 cx cy tg.word Nothing nextOutcome
+
+                                    else
+                                        scan tailTargets (tg :: acc)
+                in
+                scan m.targets []
 
 
 capSpeedAndCheckDrain : StepOutcome -> StepOutcome
@@ -1292,55 +1813,70 @@ capSpeedAndCheckDrain outcome =
         m =
             outcome.model
     in
-    case m.ball of
-        Nothing ->
-            outcome
+    if m.ballState /= InPlay then
+        outcome
 
-        Just b0 ->
-            let
-                spd =
-                    hypot b0.vx b0.vy
+    else
+        case m.ball of
+            Nothing ->
+                outcome
 
-                b1 =
-                    if spd > 1160 then
-                        let
-                            cap =
-                                1160 / spd
-                        in
-                        { b0 | vx = b0.vx * cap, vy = b0.vy * cap }
+            Just b0 ->
+                let
+                    maxSpd =
+                        if not b0.exitedLane then
+                            1380
+
+                        else
+                            1240
+
+                    spd =
+                        hypot b0.vx b0.vy
+
+                    b1 =
+                        if spd > maxSpd then
+                            let
+                                cap =
+                                    maxSpd / spd
+                            in
+                            { b0 | vx = b0.vx * cap, vy = b0.vy * cap }
+
+                        else
+                            b0
+                in
+                -- Safety net: if ball somehow falls back down the plunger lane, catch it on the plunger
+                if not b1.exitedLane && b1.vy > 0 && b1.y >= plungerRestY m.playfield then
+                    { outcome | model = loadBallOnPlunger m }
+
+                else if b1.y - b1.r > m.playfield.tableBottom + 18 then
+                    let
+                        nextBalls =
+                            m.balls - 1
+                    in
+                    if nextBalls <= 0 then
+                        { outcome
+                            | model =
+                                { m
+                                    | ball = Nothing
+                                    , balls = 0
+                                    , combo = 1
+                                }
+                            , gameOver = True
+                        }
 
                     else
-                        b0
-            in
-            if b1.y - b1.r > m.playfield.tableBottom + 18 then
-                let
-                    nextBalls =
-                        m.balls - 1
-                in
-                if nextBalls <= 0 then
-                    { outcome
-                        | model =
-                            { m
-                                | ball = Nothing
-                                , balls = 0
-                                , combo = 1
-                            }
-                        , gameOver = True
-                    }
+                        { outcome
+                            | model =
+                                { m
+                                    | ball = Nothing
+                                    , balls = nextBalls
+                                    , combo = 1
+                                    , relaunchTimer = 0.5
+                                }
+                        }
 
                 else
-                    { outcome
-                        | model =
-                            { m
-                                | ball = Nothing
-                                , balls = nextBalls
-                                , combo = 1
-                                , relaunchTimer = 0.65
-                            }
-                    }
-
-            else
-                { outcome | model = { m | ball = Just b1 } }
+                    { outcome | model = { m | ball = Just b1 } }
 
 
 updateBallTrailAndStuck : Float -> StepOutcome -> StepOutcome
@@ -1349,53 +1885,57 @@ updateBallTrailAndStuck dt outcome =
         m =
             outcome.model
     in
-    case m.ball of
-        Nothing ->
-            outcome
+    if m.ballState /= InPlay then
+        outcome
 
-        Just b0 ->
-            let
-                nextTrail =
-                    (b0.trail ++ [ { x = b0.x, y = b0.y } ])
-                        |> (\tr ->
-                                if List.length tr > 10 then
-                                    List.drop (List.length tr - 10) tr
+    else
+        case m.ball of
+            Nothing ->
+                outcome
+
+            Just b0 ->
+                let
+                    nextTrail =
+                        (b0.trail ++ [ { x = b0.x, y = b0.y } ])
+                            |> (\tr ->
+                                    if List.length tr > 10 then
+                                        List.drop (List.length tr - 10) tr
+
+                                    else
+                                        tr
+                               )
+
+                    bWithTrail =
+                        { b0 | trail = nextTrail }
+                in
+                if hypot b0.vx b0.vy < 42 then
+                    let
+                        nextStuck =
+                            m.stuckTimer + dt
+                    in
+                    if nextStuck > 0.55 then
+                        let
+                            ( r1, s1 ) =
+                                nextRand m.seed
+
+                            kickDir =
+                                if r1 > 0.5 then
+                                    1
 
                                 else
-                                    tr
-                           )
+                                    -1
+                        in
+                        { outcome
+                            | model =
+                                { m
+                                    | ball = Just { bWithTrail | vx = b0.vx + kickDir * 190, vy = b0.vy - 220 }
+                                    , stuckTimer = 0
+                                    , seed = s1
+                                }
+                        }
 
-                bWithTrail =
-                    { b0 | trail = nextTrail }
-            in
-            if hypot b0.vx b0.vy < 42 then
-                let
-                    nextStuck =
-                        m.stuckTimer + dt
-                in
-                if nextStuck > 0.55 then
-                    let
-                        ( r1, s1 ) =
-                            nextRand m.seed
-
-                        kickDir =
-                            if r1 > 0.5 then
-                                1
-
-                            else
-                                -1
-                    in
-                    { outcome
-                        | model =
-                            { m
-                                | ball = Just { bWithTrail | vx = b0.vx + kickDir * 190, vy = b0.vy - 220 }
-                                , stuckTimer = 0
-                                , seed = s1
-                            }
-                    }
+                    else
+                        { outcome | model = { m | ball = Just bWithTrail, stuckTimer = nextStuck } }
 
                 else
-                    { outcome | model = { m | ball = Just bWithTrail, stuckTimer = nextStuck } }
-
-            else
-                { outcome | model = { m | ball = Just bWithTrail, stuckTimer = 0 } }
+                    { outcome | model = { m | ball = Just bWithTrail, stuckTimer = 0 } }

@@ -2,10 +2,11 @@ module Pinball.Svg exposing (viewCanvas)
 
 import Html exposing (Html)
 import Html.Attributes
-import Pinball.Physics exposing (solveElbow)
+import Pinball.Physics exposing (plungerBallY, plungerDividerX, plungerLaneCenterX, solveElbow)
 import Pinball.Types
     exposing
         ( Ball
+        , BallState(..)
         , Flipper
         , Floater
         , MascotBumper
@@ -13,13 +14,16 @@ import Pinball.Types
         , Model
         , Particle
         , Playfield
+        , PopBumper
         , Rail
         , Side(..)
         , Target
+        , Tunnel
         , clampFloat
         , easeOutCubic
+        , plungerLaneWidth
         )
-import Svg exposing (Svg, circle, defs, g, line, polyline, radialGradient, rect, stop, svg, text_)
+import Svg exposing (Svg, circle, defs, g, line, path, polyline, radialGradient, rect, stop, svg, text_)
 import Svg.Attributes as SA
 
 
@@ -92,6 +96,14 @@ viewCanvas model =
 
         deployAlpha =
             easeOutCubic model.deploy
+
+        inTunnel =
+            case model.ballState of
+                InTunnel _ ->
+                    True
+
+                _ ->
+                    False
     in
     svg
         [ SA.class "pb-canvas"
@@ -103,7 +115,18 @@ viewCanvas model =
         , SA.overflow "hidden"
         ]
         [ viewDefs
-        , viewCabinetAndRails model.isDesktop pf model.rails deployAlpha
+        , viewCabinetAndRails model.isDesktop pf model.rails model.mascotGuards deployAlpha
+        , viewPlungerLane model deployAlpha
+        , if deployAlpha > 0.05 then
+            viewTunnels model.tunnels model.ballState deployAlpha
+
+          else
+            g [] []
+        , if deployAlpha > 0.05 then
+            viewPopBumpers model.popBumpers deployAlpha
+
+          else
+            g [] []
         , if model.mode == Playing then
             viewHitHighlights model.targets model.mascotBumper
 
@@ -111,12 +134,16 @@ viewCanvas model =
             g [] []
         , viewArmsAndFlippers model.isDesktop model.flippers deployAlpha
         , viewParticles model.particles
-        , case model.ball of
-            Just ball ->
-                viewBall ball
+        , if inTunnel then
+            g [] []
 
-            Nothing ->
-                g [] []
+          else
+            case model.ball of
+                Just ball ->
+                    viewBall ball
+
+                Nothing ->
+                    g [] []
         , viewFloaters model.floaters
         ]
 
@@ -135,11 +162,21 @@ viewDefs =
             , stop [ SA.offset "85%", SA.stopColor colGold ] []
             , stop [ SA.offset "100%", SA.stopColor colAccent ] []
             ]
+        , radialGradient
+            [ SA.id "pb-tunnel-grad"
+            , SA.cx "50%"
+            , SA.cy "50%"
+            , SA.r "50%"
+            ]
+            [ stop [ SA.offset "0%", SA.stopColor "#120c05" ] []
+            , stop [ SA.offset "65%", SA.stopColor "#2a1b0b" ] []
+            , stop [ SA.offset "100%", SA.stopColor colAccent ] []
+            ]
         ]
 
 
-viewCabinetAndRails : Bool -> Playfield -> List Rail -> Float -> Svg msg
-viewCabinetAndRails isDesktop pf rails deployAlpha =
+viewCabinetAndRails : Bool -> Playfield -> List Rail -> List Rail -> Float -> Svg msg
+viewCabinetAndRails isDesktop pf rails mascotGuards deployAlpha =
     if deployAlpha <= 0.02 then
         g [] []
 
@@ -163,34 +200,60 @@ viewCabinetAndRails isDesktop pf rails deployAlpha =
                     |> List.map (\( x, y ) -> ff x ++ "," ++ ff y)
                     |> String.join " "
 
+            renderRail r =
+                [ line
+                    [ SA.x1 (ff r.ax)
+                    , SA.y1 (ff r.ay)
+                    , SA.x2 (ff r.bx)
+                    , SA.y2 (ff r.by)
+                    , SA.stroke colBorderStrong
+                    , SA.strokeWidth "4"
+                    , SA.strokeLinecap "round"
+                    , SA.opacity (ff (deployAlpha * 0.85))
+                    ]
+                    []
+                , line
+                    [ SA.x1 (ff r.ax)
+                    , SA.y1 (ff r.ay)
+                    , SA.x2 (ff r.bx)
+                    , SA.y2 (ff r.by)
+                    , SA.stroke colGold
+                    , SA.strokeWidth "1.3"
+                    , SA.strokeLinecap "round"
+                    , SA.opacity (ff (deployAlpha * 0.85))
+                    ]
+                    []
+                ]
+
+            renderGuard r =
+                renderRail r
+                    ++ [ circle
+                            [ SA.cx (ff r.ax)
+                            , SA.cy (ff r.ay)
+                            , SA.r "3.2"
+                            , SA.fill colGoldBright
+                            , SA.stroke colInk
+                            , SA.strokeWidth "1"
+                            , SA.opacity (ff (deployAlpha * 0.9))
+                            ]
+                            []
+                       , circle
+                            [ SA.cx (ff r.bx)
+                            , SA.cy (ff r.by)
+                            , SA.r "3.2"
+                            , SA.fill colGoldBright
+                            , SA.stroke colInk
+                            , SA.strokeWidth "1"
+                            , SA.opacity (ff (deployAlpha * 0.9))
+                            ]
+                            []
+                       ]
+
             railNodes =
-                List.concatMap
-                    (\r ->
-                        [ line
-                            [ SA.x1 (ff r.ax)
-                            , SA.y1 (ff r.ay)
-                            , SA.x2 (ff r.bx)
-                            , SA.y2 (ff r.by)
-                            , SA.stroke colBorderStrong
-                            , SA.strokeWidth "4"
-                            , SA.strokeLinecap "round"
-                            , SA.opacity (ff (deployAlpha * 0.82))
-                            ]
-                            []
-                        , line
-                            [ SA.x1 (ff r.ax)
-                            , SA.y1 (ff r.ay)
-                            , SA.x2 (ff r.bx)
-                            , SA.y2 (ff r.by)
-                            , SA.stroke colGold
-                            , SA.strokeWidth "1.3"
-                            , SA.strokeLinecap "round"
-                            , SA.opacity (ff (deployAlpha * 0.82))
-                            ]
-                            []
-                        ]
-                    )
-                    rails
+                List.concatMap renderRail rails
+
+            guardNodes =
+                List.concatMap renderGuard mascotGuards
         in
         g []
             (polyline
@@ -209,8 +272,413 @@ viewCabinetAndRails isDesktop pf rails deployAlpha =
                     , SA.opacity (ff (deployAlpha * 0.55))
                     ]
                     []
-                :: railNodes
+                :: (railNodes ++ guardNodes)
             )
+
+
+viewPlungerLane : Model -> Float -> Svg msg
+viewPlungerLane model deployAlpha =
+    if deployAlpha <= 0.05 then
+        g [] []
+
+    else
+        let
+            pf =
+                model.playfield
+
+            divX =
+                plungerDividerX pf
+
+            laneCx =
+                plungerLaneCenterX pf
+
+            corner =
+                if model.isDesktop then
+                    62
+
+                else
+                    42
+
+            gateBottomY =
+                pf.tableTop + corner + 22
+
+            gateTopY =
+                pf.tableTop + 14
+
+            charge =
+                if model.ballState == OnPlunger then
+                    clampFloat 0 1 model.plungerCharge
+
+                else
+                    0
+
+            headY =
+                plungerBallY pf charge + 9
+
+            springTop =
+                headY + 4
+
+            springBottom =
+                pf.tableBottom - 6
+
+            coils =
+                7
+
+            springPts =
+                List.range 0 (coils * 2)
+                    |> List.map
+                        (\i ->
+                            let
+                                t =
+                                    toFloat i / toFloat (coils * 2)
+
+                                py =
+                                    springTop + (springBottom - springTop) * t
+
+                                px =
+                                    if i == 0 || i == coils * 2 then
+                                        laneCx
+
+                                    else if modBy 2 i == 1 then
+                                        laneCx - 7
+
+                                    else
+                                        laneCx + 7
+                            in
+                            ff px ++ "," ++ ff py
+                        )
+                    |> String.join " "
+
+            -- Charge bar along the right inner edge of the plunger lane
+            barMaxH =
+                56
+
+            barH =
+                barMaxH * charge
+
+            barX =
+                pf.tableRight - 5
+
+            barBottomY =
+                pf.tableBottom - 10
+
+            readyChevron =
+                if model.mode == Playing && model.ballState == OnPlunger && charge < 0.05 then
+                    [ polyline
+                        [ SA.points
+                            (ff (laneCx - 5)
+                                ++ ","
+                                ++ ff (headY - 26)
+                                ++ " "
+                                ++ ff laneCx
+                                ++ ","
+                                ++ ff (headY - 32)
+                                ++ " "
+                                ++ ff (laneCx + 5)
+                                ++ ","
+                                ++ ff (headY - 26)
+                            )
+                        , SA.fill "none"
+                        , SA.stroke colGoldBright
+                        , SA.strokeWidth "1.8"
+                        , SA.strokeLinecap "round"
+                        , SA.strokeLinejoin "round"
+                        , SA.opacity (ff (deployAlpha * 0.85))
+                        ]
+                        []
+                    ]
+
+                else
+                    []
+        in
+        g [ SA.opacity (ff deployAlpha) ]
+            ([ -- Subtle plunger lane track shading
+               rect
+                [ SA.x (ff divX)
+                , SA.y (ff gateBottomY)
+                , SA.width (ff plungerLaneWidth)
+                , SA.height (ff (max 1 (pf.tableBottom - gateBottomY)))
+                , SA.fill colGold
+                , SA.fillOpacity "0.05"
+                ]
+                []
+             , -- One-way exit gate wire at top of divider wall
+               line
+                [ SA.x1 (ff divX)
+                , SA.y1 (ff gateBottomY)
+                , SA.x2 (ff (divX - 4))
+                , SA.y2 (ff gateTopY)
+                , SA.stroke colGoldBright
+                , SA.strokeWidth "1.5"
+                , SA.strokeDasharray "3 3"
+                , SA.opacity "0.7"
+                ]
+                []
+             , -- Plunger base plate
+               line
+                [ SA.x1 (ff (divX + 3))
+                , SA.y1 (ff springBottom)
+                , SA.x2 (ff (pf.tableRight - 3))
+                , SA.y2 (ff springBottom)
+                , SA.stroke colBorderStrong
+                , SA.strokeWidth "3"
+                , SA.strokeLinecap "round"
+                ]
+                []
+             , -- Coiled plunger spring
+               polyline
+                [ SA.points springPts
+                , SA.fill "none"
+                , SA.stroke
+                    (if charge > 0.65 then
+                        colGoldBright
+
+                     else
+                        colGold
+                    )
+                , SA.strokeWidth "1.8"
+                , SA.strokeLinecap "round"
+                , SA.strokeLinejoin "round"
+                ]
+                []
+             , -- Plunger striker head
+               rect
+                [ SA.x (ff (laneCx - 9))
+                , SA.y (ff headY)
+                , SA.width "18"
+                , SA.height "5"
+                , SA.rx "2"
+                , SA.fill colGold
+                , SA.stroke colInk
+                , SA.strokeWidth "1"
+                ]
+                []
+             , -- Charge meter track
+               rect
+                [ SA.x (ff barX)
+                , SA.y (ff (barBottomY - barMaxH))
+                , SA.width "3"
+                , SA.height (ff barMaxH)
+                , SA.rx "1.5"
+                , SA.fill colBorderStrong
+                , SA.fillOpacity "0.28"
+                ]
+                []
+             , -- Charge meter fill
+               if barH > 0.5 then
+                rect
+                    [ SA.x (ff barX)
+                    , SA.y (ff (barBottomY - barH))
+                    , SA.width "3"
+                    , SA.height (ff barH)
+                    , SA.rx "1.5"
+                    , SA.fill colGoldBright
+                    ]
+                    []
+
+               else
+                g [] []
+             ]
+                ++ readyChevron
+            )
+
+
+viewTunnels : List Tunnel -> BallState -> Float -> Svg msg
+viewTunnels tunnels ballState deployAlpha =
+    let
+        travelPulse =
+            case ballState of
+                InTunnel info ->
+                    0.5 + 0.5 * sin (info.timer * 24)
+
+                _ ->
+                    0
+
+        conduitNode =
+            case tunnels of
+                t1 :: t2 :: _ ->
+                    let
+                        midX =
+                            (t1.x + t2.x) / 2
+
+                        midY =
+                            max t1.y t2.y + 28
+
+                        maxPulse =
+                            max travelPulse (max t1.pulse t2.pulse)
+
+                        dStr =
+                            "M "
+                                ++ ff t1.x
+                                ++ " "
+                                ++ ff t1.y
+                                ++ " Q "
+                                ++ ff midX
+                                ++ " "
+                                ++ ff midY
+                                ++ " "
+                                ++ ff t2.x
+                                ++ " "
+                                ++ ff t2.y
+                    in
+                    [ path
+                        [ SA.d dStr
+                        , SA.fill "none"
+                        , SA.stroke
+                            (if maxPulse > 0.1 then
+                                colGoldBright
+
+                             else
+                                colBorderStrong
+                            )
+                        , SA.strokeWidth
+                            (if maxPulse > 0.1 then
+                                "2.4"
+
+                             else
+                                "1.2"
+                            )
+                        , SA.strokeDasharray "6 5"
+                        , SA.strokeDashoffset (ff (travelPulse * 22))
+                        , SA.opacity (ff (deployAlpha * (0.2 + maxPulse * 0.72)))
+                        ]
+                        []
+                    ]
+
+                _ ->
+                    []
+
+        tunnelNodes =
+            List.map
+                (\tn ->
+                    let
+                        glow =
+                            max tn.pulse travelPulse
+                    in
+                    g [ SA.opacity (ff deployAlpha) ]
+                        [ -- Outer glow ring when active
+                          if glow > 0.02 then
+                            circle
+                                [ SA.cx (ff tn.x)
+                                , SA.cy (ff tn.y)
+                                , SA.r (ff (tn.r + 4 + (1 - glow) * 10))
+                                , SA.fill "none"
+                                , SA.stroke colGoldBright
+                                , SA.strokeWidth "2"
+                                , SA.opacity (ff (glow * 0.8))
+                                ]
+                                []
+
+                          else
+                            g [] []
+                        , -- Dark tunnel mouth
+                          circle
+                            [ SA.cx (ff tn.x)
+                            , SA.cy (ff tn.y)
+                            , SA.r (ff tn.r)
+                            , SA.fill "url(#pb-tunnel-grad)"
+                            , SA.stroke
+                                (if glow > 0.1 then
+                                    colGoldBright
+
+                                 else
+                                    colGold
+                                )
+                            , SA.strokeWidth "2"
+                            ]
+                            []
+                        , -- Inner vortex ring
+                          circle
+                            [ SA.cx (ff tn.x)
+                            , SA.cy (ff tn.y)
+                            , SA.r (ff (tn.r * 0.56))
+                            , SA.fill "none"
+                            , SA.stroke colGoldBright
+                            , SA.strokeWidth "1"
+                            , SA.strokeDasharray "3 3"
+                            , SA.opacity (ff (0.45 + glow * 0.55))
+                            ]
+                            []
+                        , -- Label below tunnel
+                          text_
+                            [ SA.x (ff tn.x)
+                            , SA.y (ff (tn.y + tn.r + 10))
+                            , SA.fill colInkSubtle
+                            , SA.fontFamily "ui-monospace, SFMono-Regular, \"JetBrains Mono\", Menlo, monospace"
+                            , SA.fontSize "8"
+                            , SA.fontWeight "700"
+                            , SA.textAnchor "middle"
+                            ]
+                            [ Svg.text tn.label ]
+                        ]
+                )
+                tunnels
+    in
+    g [] (conduitNode ++ tunnelNodes)
+
+
+viewPopBumpers : List PopBumper -> Float -> Svg msg
+viewPopBumpers bumpers deployAlpha =
+    g [ SA.opacity (ff deployAlpha) ]
+        (List.map
+            (\pb ->
+                let
+                    scaleBoost =
+                        pb.hitFlash * 2.5
+                in
+                g []
+                    [ if pb.hitFlash > 0.02 then
+                        circle
+                            [ SA.cx (ff pb.x)
+                            , SA.cy (ff pb.y)
+                            , SA.r (ff (pb.r + 4 + (1 - pb.hitFlash) * 14))
+                            , SA.fill "none"
+                            , SA.stroke colGoldBright
+                            , SA.strokeWidth "2.5"
+                            , SA.opacity (ff (pb.hitFlash * 0.8))
+                            ]
+                            []
+
+                      else
+                        g [] []
+                    , circle
+                        [ SA.cx (ff pb.x)
+                        , SA.cy (ff pb.y)
+                        , SA.r (ff (pb.r + scaleBoost))
+                        , SA.fill
+                            (if pb.hitFlash > 0.2 then
+                                colGoldBright
+
+                             else
+                                colPaneHeader
+                            )
+                        , SA.stroke colBorderStrong
+                        , SA.strokeWidth "2.5"
+                        ]
+                        []
+                    , circle
+                        [ SA.cx (ff pb.x)
+                        , SA.cy (ff pb.y)
+                        , SA.r (ff ((pb.r + scaleBoost) * 0.72))
+                        , SA.fill colGold
+                        , SA.stroke colInk
+                        , SA.strokeWidth "1.2"
+                        ]
+                        []
+                    , text_
+                        [ SA.x (ff pb.x)
+                        , SA.y (ff (pb.y + 3))
+                        , SA.fill colInk
+                        , SA.fontFamily "ui-monospace, SFMono-Regular, \"JetBrains Mono\", Menlo, monospace"
+                        , SA.fontSize "9"
+                        , SA.fontWeight "700"
+                        , SA.textAnchor "middle"
+                        ]
+                        [ Svg.text "25" ]
+                    ]
+            )
+            bumpers
+        )
 
 
 viewHitHighlights : List Target -> Maybe MascotBumper -> Svg msg
@@ -238,21 +706,49 @@ viewHitHighlights targets maybeMascot =
         mascotNode =
             case maybeMascot of
                 Just mb ->
-                    if mb.hitFlash > 0 then
-                        [ circle
-                            [ SA.cx (ff mb.x)
-                            , SA.cy (ff mb.y)
-                            , SA.r (ff (mb.r + (1 - mb.hitFlash) * 14))
-                            , SA.fill "none"
-                            , SA.stroke colGoldBright
-                            , SA.strokeWidth "3"
-                            , SA.opacity (ff (mb.hitFlash * 0.7))
+                    let
+                        halo =
+                            [ circle
+                                [ SA.cx (ff mb.x)
+                                , SA.cy (ff mb.y)
+                                , SA.r (ff (mb.r + 5))
+                                , SA.fill "none"
+                                , SA.stroke colGold
+                                , SA.strokeWidth "1.5"
+                                , SA.strokeDasharray "4 3"
+                                , SA.opacity "0.7"
+                                ]
+                                []
+                            , text_
+                                [ SA.x (ff mb.x)
+                                , SA.y (ff (mb.y - mb.r - 8))
+                                , SA.fill colGold
+                                , SA.fontFamily "ui-monospace, SFMono-Regular, \"JetBrains Mono\", Menlo, monospace"
+                                , SA.fontSize "8.5"
+                                , SA.fontWeight "700"
+                                , SA.textAnchor "middle"
+                                ]
+                                [ Svg.text "500" ]
                             ]
-                            []
-                        ]
 
-                    else
-                        []
+                        flashRing =
+                            if mb.hitFlash > 0 then
+                                [ circle
+                                    [ SA.cx (ff mb.x)
+                                    , SA.cy (ff mb.y)
+                                    , SA.r (ff (mb.r + (1 - mb.hitFlash) * 22))
+                                    , SA.fill "none"
+                                    , SA.stroke colGoldBright
+                                    , SA.strokeWidth "3.5"
+                                    , SA.opacity (ff (mb.hitFlash * 0.85))
+                                    ]
+                                    []
+                                ]
+
+                            else
+                                []
+                    in
+                    halo ++ flashRing
 
                 Nothing ->
                     []

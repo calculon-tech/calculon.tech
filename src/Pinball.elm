@@ -24,14 +24,18 @@ import Pinball.Leaderboard
 import Pinball.Physics
     exposing
         ( buildGeometry
+        , buildMascotGuards
         , computePlayfield
-        , launchBall
+        , firePlunger
+        , loadBallOnPlunger
+        , plungerDividerX
         , stepPhysics
         )
 import Pinball.Rack exposing (initLeds, pulseAllLeds, pulseLed, stepLeds)
 import Pinball.Types
     exposing
-        ( Mode(..)
+        ( BallState(..)
+        , Mode(..)
         , Msg(..)
         , Side(..)
         , clampFloat
@@ -92,7 +96,7 @@ init reducedMotion siteOrigin flags =
         pf =
             computePlayfield w h isDesktop False
 
-        ( flippers, rails ) =
+        geom =
             buildGeometry pf isDesktop 0 []
 
         apiUrl =
@@ -117,11 +121,17 @@ init reducedMotion siteOrigin flags =
             , deploy = 0
             , deployTarget = 0
             , playfield = pf
-            , flippers = flippers
-            , rails = rails
+            , flippers = geom.flippers
+            , rails = geom.rails
+            , mascotGuards = []
+            , tunnels = geom.tunnels
+            , popBumpers = geom.popBumpers
             , targets = []
             , mascotBumper = Nothing
             , ball = Nothing
+            , ballState = OnPlunger
+            , plungerCharge = 0
+            , plungerHeld = False
             , particles = []
             , floaters = []
             , leds = initLeds
@@ -177,15 +187,17 @@ recomputeLayout w h model =
         pf =
             computePlayfield w h isDesktop playing
 
-        ( flippers, rails ) =
+        geom =
             buildGeometry pf isDesktop model.deploy model.flippers
     in
     { model
         | enabled = enabled
         , isDesktop = isDesktop
         , playfield = pf
-        , flippers = flippers
-        , rails = rails
+        , flippers = geom.flippers
+        , rails = geom.rails
+        , tunnels = geom.tunnels
+        , popBumpers = geom.popBumpers
     }
 
 
@@ -194,12 +206,22 @@ scanCmdFor model =
     let
         pf =
             model.playfield
+
+        maxY =
+            pf.tableBottom
+                - (if model.isDesktop then
+                    175
+
+                   else
+                    140
+                  )
     in
     sendPinballScanCmd
         { tableLeft = pf.tableLeft
-        , tableRight = pf.tableRight
+        , tableRight = plungerDividerX pf - 2
         , tableTop = pf.tableTop
         , tableBottom = pf.tableBottom
+        , maxY = maxY
         }
 
 
@@ -236,10 +258,10 @@ startGame model =
                     , relaunchTimer = 0
                     , stuckTimer = 0
                     , launchDelay = delay
-                    , ball = Nothing
                     , leds = pulseAllLeds model.nowMs model.leds
                 }
                     |> recomputeLayout model.playfield.width model.playfield.height
+                    |> loadBallOnPlunger
         in
         ( started
         , Cmd.batch
@@ -258,6 +280,9 @@ exitGame model =
                 , deployTarget = 0
                 , launchDelay = 0
                 , ball = Nothing
+                , ballState = OnPlunger
+                , plungerCharge = 0
+                , plungerHeld = False
                 , leftPressed = False
                 , rightPressed = False
                 , leftPointers = Set.empty
@@ -266,6 +291,7 @@ exitGame model =
                 , floaters = []
                 , targets = []
                 , mascotBumper = Nothing
+                , mascotGuards = []
             }
                 |> recomputeLayout model.playfield.width model.playfield.height
     in
@@ -296,6 +322,9 @@ showGameOver model =
                 , leftPointers = Set.empty
                 , rightPointers = Set.empty
                 , ball = Nothing
+                , ballState = OnPlunger
+                , plungerCharge = 0
+                , plungerHeld = False
                 , launchDelay = 0
                 , highScore = nextHigh
             }
@@ -319,17 +348,13 @@ showGameOver model =
 
 nudgeOrLaunch : Model -> Model
 nudgeOrLaunch model =
-    if model.mode /= Playing then
+    if model.mode /= Playing || model.ballState /= InPlay then
         model
 
     else
         case model.ball of
             Nothing ->
-                if model.balls > 0 && model.launchDelay <= 0 then
-                    launchBall { model | relaunchTimer = 0 }
-
-                else
-                    model
+                model
 
             Just b ->
                 let
@@ -440,7 +465,7 @@ update msg model =
                                     m0.launchDelay - dt
                             in
                             if rem <= 0 then
-                                ( launchBall { m0 | launchDelay = 0 }
+                                ( { m0 | launchDelay = 0 }
                                 , scanCmdFor m0
                                 )
 
@@ -495,6 +520,7 @@ update msg model =
                     ( { model
                         | targets = payload.targets
                         , mascotBumper = payload.mascotBumper
+                        , mascotGuards = buildMascotGuards payload.mascotBumper
                       }
                     , Cmd.none
                     )
@@ -532,6 +558,20 @@ update msg model =
         NudgeOrLaunch ->
             ( nudgeOrLaunch model, Cmd.none )
 
+        PlungerDown ->
+            if model.mode == Playing && model.ballState == OnPlunger then
+                ( { model | plungerHeld = True }, Cmd.none )
+
+            else
+                ( model, Cmd.none )
+
+        PlungerUp ->
+            if model.mode == Playing && model.ballState == OnPlunger && model.plungerHeld then
+                ( firePlunger model, Cmd.none )
+
+            else
+                ( { model | plungerHeld = False }, Cmd.none )
+
         DismissNudge ->
             ( { model | nudged = True, showNudge = False }
             , sendPinballNudgeCookieCmd
@@ -560,13 +600,21 @@ update msg model =
                 update (OpenPrompt side) model
 
         PointerUpGlobal ->
-            if model.leftPressed || model.rightPressed then
-                ( { model | leftPressed = False, rightPressed = False }
+            let
+                mAfterPlunger =
+                    if model.mode == Playing && model.ballState == OnPlunger && model.plungerHeld then
+                        firePlunger model
+
+                    else
+                        { model | plungerHeld = False }
+            in
+            if mAfterPlunger.leftPressed || mAfterPlunger.rightPressed then
+                ( { mAfterPlunger | leftPressed = False, rightPressed = False }
                 , Cmd.none
                 )
 
             else
-                ( model, Cmd.none )
+                ( mAfterPlunger, Cmd.none )
 
         TouchFlipperDown side pid ->
             case side of
@@ -657,8 +705,19 @@ update msg model =
                     , Cmd.none
                     )
 
+                else if code == "ArrowDown" || key == "ArrowDown" then
+                    if model.ballState == OnPlunger then
+                        ( { model | plungerHeld = True }, Cmd.none )
+
+                    else
+                        ( model, Cmd.none )
+
                 else if code == "Space" || lower == " " then
-                    ( nudgeOrLaunch model, Cmd.none )
+                    if model.ballState == OnPlunger then
+                        ( { model | plungerHeld = True }, Cmd.none )
+
+                    else
+                        ( nudgeOrLaunch model, Cmd.none )
 
                 else
                     ( model, Cmd.none )
@@ -680,6 +739,13 @@ update msg model =
 
                 else if code == "ArrowRight" || code == "ShiftRight" || lower == "d" || lower == "/" then
                     ( { model | rightPressed = False }, Cmd.none )
+
+                else if code == "Space" || lower == " " || code == "ArrowDown" || key == "ArrowDown" then
+                    if model.ballState == OnPlunger && model.plungerHeld then
+                        ( firePlunger model, Cmd.none )
+
+                    else
+                        ( { model | plungerHeld = False }, Cmd.none )
 
                 else
                     ( model, Cmd.none )

@@ -1,5 +1,6 @@
 module Pinball.Types exposing
     ( Ball
+    , BallState(..)
     , BoardRow
     , BoardStatus
     , Flipper
@@ -16,10 +17,12 @@ module Pinball.Types exposing
     , PinballFlags
     , Playfield
     , Point
+    , PopBumper
     , Rail
     , ScanPayload
     , Side(..)
     , Target
+    , Tunnel
     , clampFloat
     , decodeLeaderboardPayload
     , decodeScanPayload
@@ -29,6 +32,7 @@ module Pinball.Types exposing
     , lerp
     , minDesktopWidth
     , nextRand
+    , plungerLaneWidth
     , shrinkScale
     , submitOptKey
     , usernameKey
@@ -47,7 +51,12 @@ minDesktopWidth =
 
 shrinkScale : Float
 shrinkScale =
-    0.72
+    0.68
+
+
+plungerLaneWidth : Float
+plungerLaneWidth =
+    26
 
 
 highScoreKey : String
@@ -162,6 +171,12 @@ type alias MascotBumper =
     }
 
 
+type BallState
+    = OnPlunger
+    | InPlay
+    | InTunnel { exitIdx : Int, timer : Float }
+
+
 type alias Ball =
     { x : Float
     , y : Float
@@ -169,6 +184,25 @@ type alias Ball =
     , vy : Float
     , r : Float
     , trail : List Point
+    , exitedLane : Bool
+    , tunnelCooldown : Float
+    }
+
+
+type alias Tunnel =
+    { x : Float
+    , y : Float
+    , r : Float
+    , label : String
+    , pulse : Float
+    }
+
+
+type alias PopBumper =
+    { x : Float
+    , y : Float
+    , r : Float
+    , hitFlash : Float
     }
 
 
@@ -253,9 +287,15 @@ type alias Model =
     , playfield : Playfield
     , flippers : List Flipper
     , rails : List Rail
+    , mascotGuards : List Rail
+    , tunnels : List Tunnel
+    , popBumpers : List PopBumper
     , targets : List Target
     , mascotBumper : Maybe MascotBumper
     , ball : Maybe Ball
+    , ballState : BallState
+    , plungerCharge : Float
+    , plungerHeld : Bool
     , particles : List Particle
     , floaters : List Floater
     , leds : List Led
@@ -300,6 +340,8 @@ type Msg
     | StartGame
     | ExitGame
     | NudgeOrLaunch
+    | PlungerDown
+    | PlungerUp
     | DismissNudge
     | WingPointerDown Side
     | PointerUpGlobal

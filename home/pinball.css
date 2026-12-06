@@ -6,15 +6,15 @@
 
 @media (min-width: 1100px) {
   :root[data-pinball-playing="true"] .term-home .term-session {
-    transform: scale(0.72);
-    transform-origin: 50% 24px;
+    transform: scale(0.68);
+    transform-origin: 50% 18px;
   }
 }
 
 @media (max-width: 1099px) {
   :root[data-pinball-playing="true"] .term-home .term-session {
-    transform: scale(0.84);
-    transform-origin: 50% 56px;
+    transform: translateY(58px) scale(0.76);
+    transform-origin: 44% 0;
   }
 }
 
@@ -775,6 +775,68 @@
   inset: 0;
   z-index: 5;
   pointer-events: none;
+}
+
+/* On-screen hold-to-launch plunger button (desktop + mobile) */
+.term-home .pb-plunger-btn {
+  position: fixed;
+  z-index: 9;
+  appearance: none;
+  overflow: hidden;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.08rem;
+  min-width: 116px;
+  padding: 0.44rem 0.72rem;
+  border: 1.5px solid var(--gold);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22), 0 0 12px var(--lamp-glow);
+  transition: transform 90ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.term-home .pb-plunger-btn:hover {
+  border-color: var(--gold-bright);
+}
+
+.term-home .pb-plunger-btn.is-held {
+  transform: translateY(2px) scale(0.98);
+  border-color: var(--gold-bright);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28), 0 0 18px var(--gold);
+}
+
+.term-home .pb-plunger-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--gold);
+  opacity: 0.34;
+  pointer-events: none;
+}
+
+.term-home .pb-plunger-label {
+  position: relative;
+  z-index: 1;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink);
+}
+
+.term-home .pb-plunger-hint {
+  position: relative;
+  z-index: 1;
+  font-size: 0.54rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-subtle);
 }
 
 /* Start / Game Over modal card */

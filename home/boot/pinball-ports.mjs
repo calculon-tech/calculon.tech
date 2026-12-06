@@ -28,7 +28,7 @@ function scanTargets(bounds) {
   const root = document.getElementById("term-session");
   if (!root || !bounds) return { targets: [], mascotBumper: null };
   const minY = bounds.tableTop + 6;
-  const maxY = bounds.tableBottom - 108;
+  const maxY = typeof bounds.maxY === "number" ? bounds.maxY : bounds.tableBottom - 175;
   const targets = [];
   let mascotBumper = null;
 
@@ -88,7 +88,7 @@ export function createPinballBridge(app) {
     if (!window.__PINBALL_ACTIVE__) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-    if (e.code === "Space" || e.code === "ArrowLeft" || e.code === "ArrowRight") e.preventDefault();
+    if (e.code === "Space" || e.code === "ArrowLeft" || e.code === "ArrowRight" || e.code === "ArrowDown") e.preventDefault();
   }, { passive: false });
 
   return function handlePinballIntent(intent) {

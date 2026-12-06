@@ -2,17 +2,19 @@ module Pinball.View exposing (view)
 
 import Html exposing (Attribute, Html, aside, button, div, form, input, label, li, node, ol, p, section, span, strong, text, ul)
 import Html.Attributes exposing (attribute, autocomplete, checked, class, disabled, hidden, id, maxlength, placeholder, spellcheck, style, title, type_, value)
-import Html.Events exposing (on, onCheck, onClick, onInput, onSubmit, preventDefaultOn, stopPropagationOn)
+import Html.Events exposing (custom, on, onCheck, onClick, onInput, onSubmit, preventDefaultOn, stopPropagationOn)
 import Json.Decode as Decode
 import Pinball.Rack exposing (renderPsText, renderTopText, viewConsoleBlade, viewSwitchUnit)
 import Pinball.Svg exposing (viewCanvas)
 import Pinball.Types
     exposing
-        ( BoardRow
+        ( BallState(..)
+        , BoardRow
         , Mode(..)
         , Model
         , Msg(..)
         , Side(..)
+        , clampFloat
         , formatScore
         )
 
@@ -96,8 +98,79 @@ view model =
             ]
             []
         , viewCanvas model
+        , viewPlungerButton model
         , viewMobileBar model showMobilePlay
         , viewPromptCard model isPrompt
+        ]
+
+
+viewPlungerButton : Model -> Html Msg
+viewPlungerButton model =
+    let
+        showPlunger =
+            model.mode == Playing && model.ballState == OnPlunger
+
+        pf =
+            model.playfield
+
+        pct =
+            String.fromInt (round (clampFloat 0 1 model.plungerCharge * 100)) ++ "%"
+
+        posStyle =
+            if model.isDesktop then
+                [ style "left" (String.fromFloat (pf.tableRight - 146) ++ "px")
+                , style "bottom" (String.fromFloat (pf.statusH + 22) ++ "px")
+                ]
+
+            else
+                [ style "right" "18px"
+                , style "bottom" (String.fromFloat (pf.statusH + 18) ++ "px")
+                ]
+
+        btnClass =
+            if model.plungerHeld then
+                "pb-plunger-btn is-held"
+
+            else
+                "pb-plunger-btn"
+
+        labelText =
+            if model.plungerHeld then
+                "RELEASE!"
+
+            else
+                "HOLD TO LAUNCH"
+    in
+    button
+        ([ type_ "button"
+         , class btnClass
+         , hidden (not showPlunger)
+         , attribute "aria-label" "Hold and release to launch pinball"
+         , custom "pointerdown"
+            (Decode.succeed
+                { message = PlungerDown
+                , stopPropagation = True
+                , preventDefault = True
+                }
+            )
+         , custom "pointerup"
+            (Decode.succeed
+                { message = PlungerUp
+                , stopPropagation = True
+                , preventDefault = True
+                }
+            )
+         , on "pointercancel" (Decode.succeed PlungerUp)
+         ]
+            ++ posStyle
+        )
+        [ span [ class "pb-plunger-fill", style "width" pct ] []
+        , span [ class "pb-plunger-label" ] [ text labelText ]
+        , if model.isDesktop then
+            span [ class "pb-plunger-hint" ] [ text "SPACE / ↓" ]
+
+          else
+            text ""
         ]
 
 
@@ -493,7 +566,7 @@ viewPromptCard model visible =
                 "All balls drained. Play another round?"
 
             else
-                "Bounce the ball off the text on screen. Hit the mascot for +100 bonus."
+                "Pull the plunger to launch. Warp through TTY tunnels and hit the guarded mascot for +500 JACKPOT."
 
         btnText =
             if isGameOver then
@@ -530,12 +603,12 @@ viewPromptCard model visible =
         , div [ class "pb-keys pb-keys--desktop" ]
             [ span [] [ kbd "Z", text "/", kbd "A", text "/", kbd "←", text " left" ]
             , span [] [ kbd "/", text "/", kbd "D", text "/", kbd "→", text " right" ]
-            , span [] [ kbd "Space", text " launch" ]
+            , span [] [ kbd "Space", text "/", kbd "↓", text " launch" ]
             , span [] [ kbd "Esc", text " quit" ]
             ]
         , div [ class "pb-keys pb-keys--mobile" ]
-            [ span [] [ text "Touch left half → left flipper" ]
-            , span [] [ text "Touch right half → right flipper" ]
+            [ span [] [ text "Hold LAUNCH button to fire ball" ]
+            , span [] [ text "Touch left / right half → flippers" ]
             ]
         , div [ class "pb-prompt-mobile-lb" ]
             ([ div [ class "pb-sb-you-row" ]
