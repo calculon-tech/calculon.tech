@@ -16,15 +16,16 @@
   <meta property="og:image" content="https://calculon.tech/home/logo.svg">
   <meta name="twitter:card" content="summary">
   <link rel="stylesheet" href="/home/calculon.css">
+  <link rel="stylesheet" href="/home/pinball.css">
   <style>
     html, body { margin: 0; height: 100%; }
     body { background: #faf4e8; }
     @media (prefers-color-scheme: dark) { body { background: #130f0b; } }
   </style>
   <script src="/home/config.js" defer></script>
-  <script src="/home/pinball.js" defer></script>
   <script src="/home/app.js" defer></script>
-  <script src="/home/boot.js" defer></script>
+  <script type="module" src="/home/pinball/index.mjs"></script>
+  <script type="module" src="/home/boot/index.mjs"></script>
 </head>
 <body></body>
 </html>
