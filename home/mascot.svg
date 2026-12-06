@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" aria-hidden="true">
+  <defs>
+    <clipPath id="calc-eye-l"><circle cx="90" cy="144" r="31" /></clipPath>
+    <clipPath id="calc-eye-r"><circle cx="166" cy="144" r="31" /></clipPath>
+  </defs>
+  <rect x="0" y="0" width="256" height="256" rx="44" fill="#ffd84a" />
+  <rect x="32" y="52" width="192" height="178" rx="26" fill="#f0a800" stroke="#1a0c00" stroke-width="6" />
+  <rect x="24" y="44" width="208" height="22" rx="14" fill="#ffcc30" stroke="#1a0c00" stroke-width="5" />
+  <rect x="24" y="196" width="208" height="22" rx="14" fill="#e09600" stroke="#1a0c00" stroke-width="5" />
+  <rect x="174" y="58" width="12" height="152" rx="6" fill="#ffc820" opacity="0.5" />
+  <polygon points="128,10 144,36 128,43 112,36" fill="#ff8c00" stroke="#1a0c00" stroke-width="5" stroke-linejoin="round" />
+  <polygon points="128,14 141,35 128,40" fill="#ffdd55" />
+  <circle cx="128" cy="32" r="7" fill="#fffaaa" stroke="#1a0c00" stroke-width="2" />
+  <circle cx="32" cy="132" r="18" fill="#ffcc30" stroke="#1a0c00" stroke-width="5" />
+  <circle cx="32" cy="132" r="9" fill="#c87800" stroke="#1a0c00" stroke-width="3" />
+  <circle cx="32" cy="132" r="3.5" fill="#ffdd88" />
+  <circle cx="224" cy="132" r="18" fill="#ffcc30" stroke="#1a0c00" stroke-width="5" />
+  <circle cx="224" cy="132" r="9" fill="#c87800" stroke="#1a0c00" stroke-width="3" />
+  <circle cx="224" cy="132" r="3.5" fill="#ffdd88" />
+  <g data-eye="" data-eye-cx="90" data-eye-cy="144">
+    <circle cx="90" cy="144" r="34" fill="white" stroke="#1a0c00" stroke-width="6" />
+    <g clip-path="url(#calc-eye-l)">
+      <g data-pupil="" data-eye-cx="90" data-eye-cy="144" data-pupil-max="11">
+        <circle cx="90" cy="144" r="18" fill="#1a0c00" />
+        <circle cx="90" cy="144" r="10" fill="#e88000" />
+        <circle cx="90" cy="144" r="4" fill="#ffdd44" />
+        <circle cx="76" cy="130" r="9" fill="white" />
+        <circle cx="100" cy="134" r="4" fill="white" opacity="0.6" />
+      </g>
+    </g>
+    <circle cx="90" cy="144" r="34" fill="none" stroke="#1a0c00" stroke-width="6" />
+  </g>
+  <g data-eye="" data-wink="" data-eye-cx="166" data-eye-cy="144">
+    <circle cx="166" cy="144" r="34" fill="white" stroke="#1a0c00" stroke-width="6" />
+    <g clip-path="url(#calc-eye-r)">
+      <g data-pupil="" data-eye-cx="166" data-eye-cy="144" data-pupil-max="11">
+        <circle cx="166" cy="144" r="18" fill="#1a0c00" />
+        <circle cx="166" cy="144" r="10" fill="#e88000" />
+        <circle cx="166" cy="144" r="4" fill="#ffdd44" />
+        <circle cx="152" cy="130" r="9" fill="white" />
+        <circle cx="176" cy="134" r="4" fill="white" opacity="0.6" />
+      </g>
+    </g>
+    <circle cx="166" cy="144" r="34" fill="none" stroke="#1a0c00" stroke-width="6" />
+  </g>
+  <g>
+    <line x1="52" y1="98" x2="112" y2="108" stroke="#1a0c00" stroke-width="9" stroke-linecap="round" />
+    <line x1="52" y1="100" x2="112" y2="110" stroke="#c87000" stroke-width="3" stroke-linecap="round" opacity="0.4" />
+  </g>
+  <g data-wink-brow="">
+    <line x1="204" y1="98" x2="144" y2="108" stroke="#1a0c00" stroke-width="9" stroke-linecap="round" />
+    <line x1="204" y1="100" x2="144" y2="110" stroke="#c87000" stroke-width="3" stroke-linecap="round" opacity="0.4" />
+  </g>
+</svg>

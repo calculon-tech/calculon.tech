@@ -1,0 +1,66 @@
+{
+  "site": {
+    "title": "Calculon Tech | Systems & Infrastructure Consulting",
+    "promptUser": "guest",
+    "promptHost": "calculon",
+    "homeDir": "/home/guest",
+    "brand": "Calculon Tech",
+    "author": "Ananth Bhaskararaman",
+    "allReposUrl": "/explore/repos",
+    "forgeApiBase": "/api/v1",
+    "statusLinks": [
+      { "label": "Privacy", "url": "/assets/privacy.html" },
+      { "label": "Terms", "url": "/assets/terms.html" },
+      { "label": "Repositories", "url": "/explore/repos" },
+      { "label": "Sign in", "url": "/user/login?redirect_to=%2F" }
+    ]
+  },
+  "finger": {
+    "user": "ananth",
+    "heading": "Calculon Tech",
+    "badge": "Available",
+    "introPrefix": "",
+    "introName": "",
+    "introSuffix": "Linux, infrastructure, and systems consulting.",
+    "avatar": "home/mascot.svg",
+    "avatarAlt": "Calculon Tech"
+  },
+  "contact": {
+    "blurb": "Got a systems or infrastructure problem? Drop me a line.",
+    "emailUser": "ab",
+    "emailDomain": "calculon.tech",
+    "links": [
+      { "id": "blog", "label": "Blog", "url": "https://coredump.blog" },
+      { "id": "github", "label": "GitHub", "url": "https://github.com/ananthb" },
+      { "id": "linkedin", "label": "LinkedIn", "url": "https://www.linkedin.com/in/ananth-bh" }
+    ]
+  },
+  "projects": [
+    {
+      "gitUrl": "https://calculon.tech/ananthb/replybots",
+      "title": "replybots",
+      "url": "https://replybots.io",
+      "cta": "Live",
+      "primaryLang": "Rust"
+    },
+    {
+      "gitUrl": "https://calculon.tech/ananthb/cutout",
+      "title": "Cutout",
+      "url": "https://ananthb.github.io/cutout/",
+      "cta": "Docs",
+      "primaryLang": "Rust"
+    },
+    {
+      "gitUrl": "https://calculon.tech/ananthb/starla",
+      "title": "Starla",
+      "url": "https://ananthb.github.io/starla/",
+      "cta": "Docs",
+      "primaryLang": "Rust"
+    }
+  ],
+  "startupCommands": [
+    "whois ananth",
+    "cat contact.txt",
+    "ls projects/"
+  ]
+}

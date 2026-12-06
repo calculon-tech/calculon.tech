@@ -1,0 +1,5 @@
+# Cache static homepage assets at the edge.
+/*
+  Cache-Control: public, max-age=300, must-revalidate
+/home/*
+  Cache-Control: public, max-age=3600, must-revalidate
