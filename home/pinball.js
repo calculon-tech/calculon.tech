@@ -8,6 +8,21 @@
   var HIGH_SCORE_KEY = "calculon_pinball_highscore";
   var USERNAME_KEY = "calculon_pinball_username";
   var SUBMIT_OPT_KEY = "calculon_pinball_submit_opt";
+  var NUDGE_COOKIE = "calculon_pb_nudged";
+
+  function hasNudgeCookie() {
+    try {
+      return /(?:^|;\s*)calculon_pb_nudged=1(?:;|$)/.test(document.cookie || "");
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setNudgeCookie() {
+    try {
+      document.cookie = NUDGE_COOKIE + "=1; Path=/; Max-Age=31536000; SameSite=Lax";
+    } catch (_) {}
+  }
 
   function prefersReducedMotion() {
     return Boolean(
@@ -365,6 +380,8 @@
         this._hits = 0;
         this._hitLog = [];
         this._lastHitTime = 0;
+        this._playSeconds = 0;
+        this._nudged = hasNudgeCookie();
 
         this._leftPressed = false;
         this._rightPressed = false;
@@ -517,6 +534,10 @@
                 '<strong class="pb-sb-you-val" data-sb-best>000000</strong>' +
               '</div>' +
               '<div class="pb-sb-you-meta" data-sb-you-rank>Play to set a score</div>' +
+              '<div class="pb-sb-nudge" data-sb-nudge hidden>' +
+                '<span>Nice run! Upload your high score to the leaderboard.</span>' +
+                '<button type="button" class="pb-nudge-close" data-pb-action="dismiss-nudge" aria-label="Dismiss reminder">&times;</button>' +
+              '</div>' +
               '<label class="pb-sb-check">' +
                 '<input type="checkbox" data-sb-optin />' +
                 '<span>Submit to leaderboard</span>' +
@@ -615,6 +636,10 @@
               '<span class="pb-sb-k">YOUR HIGH SCORE</span>' +
               '<strong class="pb-sb-you-val" data-mb-best>000000</strong>' +
             '</div>' +
+            '<div class="pb-sb-nudge" data-mb-nudge hidden>' +
+              '<span>Nice run! Upload your high score to the leaderboard.</span>' +
+              '<button type="button" class="pb-nudge-close" data-pb-action="dismiss-nudge" aria-label="Dismiss reminder">&times;</button>' +
+            '</div>' +
             '<label class="pb-sb-check">' +
               '<input type="checkbox" data-mb-optin />' +
               '<span>Submit to leaderboard</span>' +
@@ -656,6 +681,7 @@
         this._mbBalls = mobileBar.querySelector("[data-mb-balls]");
         this._mbCombo = mobileBar.querySelector("[data-mb-combo]");
         this._mbBest = promptCard.querySelector("[data-mb-best]");
+        this._mbNudge = promptCard.querySelector("[data-mb-nudge]");
         this._mbOptIn = promptCard.querySelector("[data-mb-optin]");
         this._mbForm = promptCard.querySelector("[data-mb-form]");
         this._mbName = promptCard.querySelector("[data-mb-name]");
@@ -673,6 +699,7 @@
         this._sbLog = scorePanel.querySelector("[data-sb-log]");
         this._sbBest = scorePanel.querySelector("[data-sb-best]");
         this._sbYouRank = scorePanel.querySelector("[data-sb-you-rank]");
+        this._sbNudge = scorePanel.querySelector("[data-sb-nudge]");
         this._sbOptIn = scorePanel.querySelector("[data-sb-optin]");
         this._sbForm = scorePanel.querySelector("[data-sb-form]");
         this._sbName = scorePanel.querySelector("[data-sb-name]");
@@ -788,6 +815,8 @@
             self._startGame();
           } else if (action === "close" || action === "quit") {
             self._exitGame();
+          } else if (action === "dismiss-nudge") {
+            self._dismissNudge();
           } else if (action === "nudge") {
             if (!self._ball && self._balls > 0 && !self._launchDelayTimer) {
               self._relaunchTimer = 0;
@@ -806,6 +835,9 @@
           var checked = Boolean(e.target && e.target.checked);
           self._submitOptIn = checked;
           saveStorage(SUBMIT_OPT_KEY, checked ? "true" : "false");
+          if (checked) {
+            self._dismissNudge();
+          }
           if (self._sbOptIn) self._sbOptIn.checked = checked;
           if (self._mbOptIn) self._mbOptIn.checked = checked;
           if (self._sbForm) self._sbForm.hidden = !checked;
@@ -964,6 +996,21 @@
           nodes[i].hidden = !this._boardStatus;
           nodes[i].classList.toggle("is-err", Boolean(isErr));
         }
+      }
+
+      _triggerLeaderboardNudge() {
+        this._nudged = true;
+        setNudgeCookie();
+        if (this._sbNudge) this._sbNudge.hidden = false;
+        if (this._mbNudge) this._mbNudge.hidden = false;
+        this._pulseLed("ACT");
+      }
+
+      _dismissNudge() {
+        this._nudged = true;
+        setNudgeCookie();
+        if (this._sbNudge) this._sbNudge.hidden = true;
+        if (this._mbNudge) this._mbNudge.hidden = true;
       }
 
       _startTimers() {
@@ -1615,7 +1662,7 @@
           if (this._globalBoard.length === 0) {
             var empty = document.createElement("li");
             empty.className = "pb-sb-empty";
-            empty.textContent = "No global scores yet — be #1!";
+            empty.textContent = "No global scores yet. Be #1!";
             boardEl.appendChild(empty);
           } else {
             for (var r = 0; r < Math.min(boards[bi].limit, this._globalBoard.length); r++) {
@@ -1738,6 +1785,13 @@
         var sdt = dt / substeps;
         var pf = this._playfield;
         var playing = this._mode === "playing";
+
+        if (playing) {
+          this._playSeconds += dt;
+          if (this._playSeconds >= 30 && !this._nudged && !this._submitOptIn && !this._globalYou) {
+            this._triggerLeaderboardNudge();
+          }
+        }
 
         for (var s = 0; s < substeps; s++) {
           for (var i = 0; i < this._flippers.length; i++) {

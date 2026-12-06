@@ -1987,6 +1987,37 @@
   color: var(--ink-subtle);
 }
 
+.term-home .pb-sb-nudge {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0.32rem 0.42rem;
+  background: var(--accent-soft);
+  border: 1px solid var(--gold);
+  border-radius: 3px;
+  font-size: 0.6rem;
+  line-height: 1.38;
+  color: var(--ink);
+}
+
+.term-home .pb-nudge-close {
+  flex-shrink: 0;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1;
+  padding: 0 0.15rem;
+  cursor: pointer;
+}
+
+.term-home .pb-nudge-close:hover {
+  color: var(--ink);
+}
+
 .term-home .pb-sb-check {
   display: inline-flex;
   align-items: center;
