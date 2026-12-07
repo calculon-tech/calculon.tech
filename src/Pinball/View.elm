@@ -17,6 +17,8 @@ import Pinball.Types
         , clampFloat
         , formatScore
         )
+import Svg
+import Svg.Attributes as SA
 
 
 view : Model -> Html Msg
@@ -514,7 +516,7 @@ viewNudgeOverlay model =
                 Just authName ->
                     div [ class "pb-nudge-actions" ]
                         [ span [ class "pb-id-badge pb-id-badge--verified" ]
-                            [ span [ class "pb-id-k" ] [ text "KEY:" ]
+                            [ viewKeyIcon
                             , strong [ class "pb-id-name" ] [ text authName ]
                             ]
                         , button
@@ -599,7 +601,7 @@ viewOptInAndForm model =
                         [ div [ class "pb-id-wrap" ]
                             [ div [ class "pb-id-row" ]
                                 [ span [ class "pb-id-badge pb-id-badge--verified", title "Verified passkey handle" ]
-                                    [ span [ class "pb-id-k" ] [ text "KEY:" ]
+                                    [ viewKeyIcon
                                     , strong [ class "pb-id-name" ] [ text authName ]
                                     ]
                                 , if best > 0 then
@@ -780,6 +782,23 @@ viewLeaderboardList model limit =
     ol [ class "pb-sb-board" ] rows
 
 
+viewKeyIcon : Html msg
+viewKeyIcon =
+    Svg.svg
+        [ SA.class "pb-key-icon"
+        , SA.viewBox "0 0 16 16"
+        , SA.fill "none"
+        , SA.stroke "currentColor"
+        , SA.strokeWidth "1.7"
+        , SA.strokeLinecap "round"
+        , SA.strokeLinejoin "round"
+        , attribute "aria-hidden" "true"
+        ]
+        [ Svg.circle [ SA.cx "5.5", SA.cy "8", SA.r "3.2" ] []
+        , Svg.path [ SA.d "M8.7 8 H14.5 M12.2 8 V10.5 M14.2 8 V10" ] []
+        ]
+
+
 viewBoardRow : String -> BoardRow -> Html Msg
 viewBoardRow myLower row =
     let
@@ -794,7 +813,23 @@ viewBoardRow myLower row =
             []
         )
         [ span [ class "pb-lb-rank" ] [ text ("#" ++ String.fromInt row.rank) ]
-        , span [ class "pb-lb-name" ] [ text row.name ]
+        , span
+            ([ class "pb-lb-name" ]
+                ++ (if row.verified then
+                        [ title "Passkey verified" ]
+
+                    else
+                        []
+                   )
+            )
+            ([ span [ class "pb-lb-name-text" ] [ text row.name ] ]
+                ++ (if row.verified then
+                        [ viewKeyIcon ]
+
+                    else
+                        []
+                   )
+            )
         , span [ class "pb-lb-score" ] [ text (formatScore row.score) ]
         ]
 
