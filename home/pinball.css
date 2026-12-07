@@ -62,12 +62,10 @@
 :root[data-pinball-playing="true"] .term-home .term-session .hero,
 :root[data-pinball-playing="true"] .term-home .term-session .contact-card,
 :root[data-pinball-playing="true"] .term-home .term-session .project-card {
-  border-color: color-mix(in srgb, var(--pb-light) 48%, var(--border-strong));
-  border-left: 3px solid var(--pb-light);
-  background-color: color-mix(in srgb, var(--surface) 74%, transparent);
-  box-shadow:
-    0 0 14px color-mix(in srgb, var(--pb-light-glow) 55%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--pb-light) 18%, transparent);
+  border-color: var(--border-soft);
+  border-left: 2px solid var(--border-strong);
+  background-color: transparent;
+  box-shadow: none;
 }
 
 :root[data-pinball-playing="true"] .term-home .term-session .hero {
@@ -102,7 +100,7 @@
   transform: translateX(18px) rotate(-1.2deg);
 }
 
-/* Recede non-interactive copy into subtle silkscreened table graphics during gameplay */
+/* Recede non-interactive copy deeply into the background during gameplay */
 :root[data-pinball-playing="true"] .term-home .term-session .prompt-ps1,
 :root[data-pinball-playing="true"] .term-home .term-session .term-prompt,
 :root[data-pinball-playing="true"] .term-home .term-session .term-muted,
@@ -114,10 +112,10 @@
 :root[data-pinball-playing="true"] .term-home .term-session .browse-link,
 :root[data-pinball-playing="true"] .term-home .term-session .lang-legend,
 :root[data-pinball-playing="true"] .term-home .term-session .repo-stats {
-  opacity: 0.14;
+  opacity: 0.08;
 }
 
-/* Transform interactive text elements into tactile lit pinball bumper plaques */
+/* Keep interactive text targets matte and muted so solid shiny pinball hardware pops crisply */
 :root[data-pinball-playing="true"] .term-home .term-session .hero h1,
 :root[data-pinball-playing="true"] .term-home .term-session .card-title,
 :root[data-pinball-playing="true"] .term-home .term-session .card-cta,
@@ -125,27 +123,22 @@
 :root[data-pinball-playing="true"] .term-home .term-session .elsewhere a,
 :root[data-pinball-playing="true"] .term-home .term-session .copy-btn,
 :root[data-pinball-playing="true"] .term-home .term-session .term-chip {
-  background-color: color-mix(in srgb, var(--surface-warm) 78%, rgba(20, 14, 8, 0.35));
-  border: 1px solid color-mix(in srgb, var(--pb-light) 72%, var(--border-strong));
+  background-color: var(--pane-header);
+  color: var(--ink-muted);
+  border: 1px solid var(--border-soft);
   border-radius: 4px;
   padding: 0.08em 0.34em;
-  box-shadow:
-    0 0 10px var(--pb-light-glow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  text-shadow: 0 0 8px var(--pb-light-glow);
+  box-shadow: none;
+  text-shadow: none;
+  opacity: 0.72;
 }
 
 @keyframes pb-lightshow-pulse {
   0%, 100% {
-    box-shadow:
-      0 0 12px var(--pb-light-glow),
-      inset 0 0 0 1px color-mix(in srgb, var(--pb-light) 35%, transparent);
+    border-color: var(--border-strong);
   }
   50% {
-    box-shadow:
-      0 0 24px var(--pb-light),
-      0 0 12px var(--pb-light-glow),
-      inset 0 0 0 1px var(--pb-light);
+    border-color: var(--pb-light);
   }
 }
 

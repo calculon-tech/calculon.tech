@@ -81,6 +81,31 @@ colLampGlow =
     "var(--lamp-glow, rgba(230, 149, 0, 0.45))"
 
 
+colHousing : String
+colHousing =
+    "#15100b"
+
+
+colSocket : String
+colSocket =
+    "#281f16"
+
+
+colHardwareRim : String
+colHardwareRim =
+    "#473828"
+
+
+colOutlineDark : String
+colOutlineDark =
+    "#0a0704"
+
+
+colSpecular : String
+colSpecular =
+    "#fffdf5"
+
+
 type alias LightPalette =
     { primary : String
     , bright : String
@@ -470,30 +495,51 @@ viewCabinetRimLights isDesktop pf lr palette nowMs deployAlpha =
 
                     else
                         palette.primary
+                isLitLed =
+                    isShow || wave > 0.45
             in
-            g []
-                [ if wave > 0.55 || isShow then
+            g [ SA.opacity (ff deployAlpha) ]
+                [ circle
+                    [ SA.cx (ff lx)
+                    , SA.cy (ff ly)
+                    , SA.r "3.8"
+                    , SA.fill colHousing
+                    , SA.stroke colOutlineDark
+                    , SA.strokeWidth "0.9"
+                    ]
+                    []
+                , circle
+                    [ SA.cx (ff lx)
+                    , SA.cy (ff ly)
+                    , SA.r "2.4"
+                    , SA.fill
+                        (if isLitLed then
+                            ledCol
+
+                         else
+                            colSocket
+                        )
+                    , SA.stroke
+                        (if isLitLed then
+                            colOutlineDark
+
+                         else
+                            colHardwareRim
+                        )
+                    , SA.strokeWidth "0.6"
+                    ]
+                    []
+                , if isLitLed && (wave > 0.7 || isShow) then
                     circle
-                        [ SA.cx (ff lx)
-                        , SA.cy (ff ly)
-                        , SA.r (ff (3.6 + wave * 2.2))
-                        , SA.fill ledCol
-                        , SA.opacity (ff (deployAlpha * litStrength * 0.32))
+                        [ SA.cx (ff (lx - 0.6))
+                        , SA.cy (ff (ly - 0.6))
+                        , SA.r "0.8"
+                        , SA.fill colSpecular
                         ]
                         []
 
                   else
                     g [] []
-                , circle
-                    [ SA.cx (ff lx)
-                    , SA.cy (ff ly)
-                    , SA.r "2.4"
-                    , SA.fill ledCol
-                    , SA.stroke colInk
-                    , SA.strokeWidth "0.7"
-                    , SA.opacity (ff (deployAlpha * (0.35 + litStrength * 0.65)))
-                    ]
-                    []
                 ]
     in
     g [] (List.indexedMap renderLed allPts)
@@ -589,43 +635,40 @@ viewLightRing lr palette nowMs deployAlpha =
                         palette.bright
 
                     else
-                        colPaneHeader
+                        colSocket
+
+                specX =
+                    lr.x + cos ang * ((innerR + outerR) * 0.5)
+
+                specY =
+                    lr.y + sin ang * ((innerR + outerR) * 0.5)
             in
             g []
-                [ if isLit then
-                    polygon
-                        [ SA.points pts
-                        , SA.fill lampCol
-                        , SA.stroke lampCol
-                        , SA.strokeWidth "4"
-                        , SA.strokeLinejoin "round"
-                        , SA.opacity "0.34"
+                [ polygon
+                    [ SA.points pts
+                    , SA.fill lampCol
+                    , SA.stroke
+                        (if isLit then
+                            colOutlineDark
+
+                         else
+                            colHardwareRim
+                        )
+                    , SA.strokeWidth "1.2"
+                    , SA.strokeLinejoin "round"
+                    ]
+                    []
+                , if isLit then
+                    circle
+                        [ SA.cx (ff specX)
+                        , SA.cy (ff specY)
+                        , SA.r "1.7"
+                        , SA.fill colSpecular
                         ]
                         []
 
                   else
                     g [] []
-                , polygon
-                    [ SA.points pts
-                    , SA.fill lampCol
-                    , SA.fillOpacity
-                        (if isLit then
-                            "0.92"
-
-                         else
-                            "0.22"
-                        )
-                    , SA.stroke
-                        (if isLit then
-                            palette.primary
-
-                         else
-                            colBorderStrong
-                        )
-                    , SA.strokeWidth "1.1"
-                    , SA.strokeLinejoin "round"
-                    ]
-                    []
                 ]
 
         waveNodes =
@@ -633,11 +676,11 @@ viewLightRing lr palette nowMs deployAlpha =
                 [ circle
                     [ SA.cx (ff lr.x)
                     , SA.cy (ff lr.y)
-                    , SA.r (ff (lr.r + 4 + (1 - lr.waveTimer) * 24))
+                    , SA.r (ff (lr.r + 5 + (1 - lr.waveTimer) * 22))
                     , SA.fill "none"
                     , SA.stroke palette.bright
-                    , SA.strokeWidth "2.2"
-                    , SA.opacity (ff (lr.waveTimer * 0.72))
+                    , SA.strokeWidth "2.6"
+                    , SA.opacity (ff (lr.waveTimer * 0.9))
                     ]
                     []
                 ]
@@ -645,14 +688,23 @@ viewLightRing lr palette nowMs deployAlpha =
             else
                 []
     in
-    g [ SA.opacity (ff (deployAlpha * 0.88)) ]
-        ([ -- Recessed outer bezel
+    g [ SA.opacity (ff deployAlpha) ]
+        ([ -- Outer dark casing for razor-sharp separation from text behind it
+           circle
+            [ SA.cx (ff lr.x)
+            , SA.cy (ff lr.y)
+            , SA.r (ff (lr.r + 6.5))
+            , SA.fill colHousing
+            , SA.stroke colOutlineDark
+            , SA.strokeWidth "1.8"
+            ]
+            []
+         , -- Solid enamel outer bezel ring
            circle
             [ SA.cx (ff lr.x)
             , SA.cy (ff lr.y)
             , SA.r (ff (lr.r + 4))
-            , SA.fill colInk
-            , SA.fillOpacity "0.14"
+            , SA.fill colHousing
             , SA.stroke
                 (if isShow then
                     palette.bright
@@ -660,20 +712,23 @@ viewLightRing lr palette nowMs deployAlpha =
                  else
                     palette.primary
                 )
-            , SA.strokeOpacity "0.52"
-            , SA.strokeWidth "1.6"
+            , SA.strokeWidth "2.2"
             ]
             []
-         , -- Inner emblem housing
+         , -- Solid inner emblem housing
            circle
             [ SA.cx (ff lr.x)
             , SA.cy (ff lr.y)
-            , SA.r (ff (innerR - 3))
-            , SA.fill colInk
-            , SA.fillOpacity "0.22"
-            , SA.stroke palette.primary
-            , SA.strokeOpacity "0.65"
-            , SA.strokeWidth "1.2"
+            , SA.r (ff (innerR - 2.5))
+            , SA.fill colOutlineDark
+            , SA.stroke
+                (if isShow then
+                    palette.bright
+
+                 else
+                    palette.primary
+                )
+            , SA.strokeWidth "1.8"
             ]
             []
          ]
@@ -684,10 +739,10 @@ viewLightRing lr palette nowMs deployAlpha =
                     , SA.y (ff (lr.y + 3))
                     , SA.fill
                         (if isShow then
-                            palette.bright
+                            colSpecular
 
                          else
-                            palette.primary
+                            palette.bright
                         )
                     , SA.fontFamily "ui-monospace, SFMono-Regular, \"JetBrains Mono\", Menlo, monospace"
                     , SA.fontSize "8.5"
@@ -734,35 +789,33 @@ viewRollovers rollovers nowMs deployAlpha =
                         , SA.r (ff (rv.r + 3 + (1 - rv.pulse) * 14))
                         , SA.fill "none"
                         , SA.stroke pal.bright
-                        , SA.strokeWidth "2"
-                        , SA.opacity (ff (rv.pulse * 0.85))
+                        , SA.strokeWidth "2.4"
+                        , SA.opacity (ff (rv.pulse * 0.92))
                         ]
                         []
 
                   else
                     g [] []
-                , if rv.lit then
-                    circle
-                        [ SA.cx (ff rv.x)
-                        , SA.cy (ff rv.y)
-                        , SA.r (ff (rv.r * 0.96))
-                        , SA.fill pal.soft
-                        ]
-                        []
-
-                  else
-                    g [] []
+                , -- Solid opaque dark bezel socket
+                  circle
+                    [ SA.cx (ff rv.x)
+                    , SA.cy (ff rv.y)
+                    , SA.r (ff (rv.r * 0.96))
+                    , SA.fill colHousing
+                    , SA.stroke colOutlineDark
+                    , SA.strokeWidth "1.5"
+                    ]
+                    []
                 , circle
                     [ SA.cx (ff rv.x)
                     , SA.cy (ff rv.y)
-                    , SA.r (ff (rv.r * 0.86))
-                    , SA.fill colInk
-                    , SA.fillOpacity
+                    , SA.r (ff (rv.r * 0.84))
+                    , SA.fill
                         (if rv.lit then
-                            "0.22"
+                            pal.primary
 
                          else
-                            "0.1"
+                            colSocket
                         )
                     , SA.stroke
                         (if rv.lit then
@@ -771,45 +824,55 @@ viewRollovers rollovers nowMs deployAlpha =
                          else
                             pal.primary
                         )
-                    , SA.strokeOpacity
-                        (if rv.lit then
-                            "0.95"
-
-                         else
-                            "0.48"
-                        )
-                    , SA.strokeWidth "1.4"
+                    , SA.strokeWidth "1.8"
                     ]
                     []
                 , polygon
                     [ SA.points starPts
                     , SA.fill
                         (if rv.lit then
-                            pal.bright
+                            colSpecular
+
+                         else
+                            colHousing
+                        )
+                    , SA.stroke
+                        (if rv.lit then
+                            colOutlineDark
 
                          else
                             pal.primary
                         )
-                    , SA.fillOpacity
-                        (if rv.lit then
-                            "0.92"
-
-                         else
-                            "0.24"
-                        )
-                    , SA.stroke pal.primary
-                    , SA.strokeWidth "0.9"
+                    , SA.strokeWidth "1.1"
                     ]
                     []
-                , text_
-                    [ SA.x (ff rv.x)
-                    , SA.y (ff (rv.y + rv.r + 9))
-                    , SA.fill
+                , -- Solid high-contrast badge behind label
+                  rect
+                    [ SA.x (ff (rv.x - 6.5))
+                    , SA.y (ff (rv.y + rv.r + 1.5))
+                    , SA.width "13"
+                    , SA.height "11"
+                    , SA.rx "2.5"
+                    , SA.fill colHousing
+                    , SA.stroke
                         (if rv.lit then
                             pal.bright
 
                          else
-                            colInkSubtle
+                            colHardwareRim
+                        )
+                    , SA.strokeWidth "1"
+                    ]
+                    []
+                , text_
+                    [ SA.x (ff rv.x)
+                    , SA.y (ff (rv.y + rv.r + 9.5))
+                    , SA.fill
+                        (if rv.lit then
+                            colSpecular
+
+                         else
+                            pal.bright
                         )
                     , SA.fontFamily "ui-monospace, SFMono-Regular, \"JetBrains Mono\", Menlo, monospace"
                     , SA.fontSize "8"
@@ -841,60 +904,63 @@ viewSpinner sp palette deployAlpha =
             clampFloat 0 1 (max sp.pulse (abs sp.spinVel / 28))
     in
     g [ SA.opacity (ff deployAlpha) ]
-        [ -- Motion glow when spinning
-          if spinning then
-            rect
-                [ SA.x (ff (leftX + 1))
-                , SA.y (ff (sp.y - 10))
-                , SA.width (ff (max 2 (sp.halfW * 2 - 2)))
-                , SA.height "20"
-                , SA.rx "4"
-                , SA.fill palette.soft
-                , SA.opacity (ff (0.35 + motionAlpha * 0.65))
-                ]
-                []
-
-          else
-            g [] []
-        , -- Glowing header bar
-          line
-            [ SA.x1 (ff leftX)
-            , SA.y1 (ff (sp.y - 10))
-            , SA.x2 (ff rightX)
-            , SA.y2 (ff (sp.y - 10))
+        [ -- Solid dark backing housing for crisp contrast over background
+          rect
+            [ SA.x (ff (leftX - 3))
+            , SA.y (ff (sp.y - 12))
+            , SA.width (ff (max 6 (sp.halfW * 2 + 6)))
+            , SA.height "23"
+            , SA.rx "4"
+            , SA.fill colHousing
             , SA.stroke
                 (if spinning then
                     palette.bright
 
                  else
-                    palette.primary
+                    colOutlineDark
                 )
-            , SA.strokeWidth "2"
+            , SA.strokeWidth "1.5"
+            ]
+            []
+        , -- Glowing header bar
+          line
+            [ SA.x1 (ff leftX)
+            , SA.y1 (ff (sp.y - 9.5))
+            , SA.x2 (ff rightX)
+            , SA.y2 (ff (sp.y - 9.5))
+            , SA.stroke
+                (if spinning then
+                    colSpecular
+
+                 else
+                    palette.bright
+                )
+            , SA.strokeWidth "2.4"
             , SA.strokeLinecap "round"
             ]
             []
         , -- Support posts
           line
             [ SA.x1 (ff leftX)
-            , SA.y1 (ff (sp.y - 10))
+            , SA.y1 (ff (sp.y - 9.5))
             , SA.x2 (ff leftX)
             , SA.y2 (ff (sp.y + 8))
             , SA.stroke colBorderStrong
-            , SA.strokeWidth "2.5"
+            , SA.strokeWidth "3"
             , SA.strokeLinecap "round"
             ]
             []
         , line
             [ SA.x1 (ff rightX)
-            , SA.y1 (ff (sp.y - 10))
+            , SA.y1 (ff (sp.y - 9.5))
             , SA.x2 (ff rightX)
             , SA.y2 (ff (sp.y + 8))
             , SA.stroke colBorderStrong
-            , SA.strokeWidth "2.5"
+            , SA.strokeWidth "3"
             , SA.strokeLinecap "round"
             ]
             []
-        , -- 3D-foreshortened spinning blade
+        , -- 100% opaque 3D-foreshortened spinning blade
           rect
             [ SA.x (ff (leftX + 3))
             , SA.y (ff (sp.y - bladeHalfH))
@@ -908,20 +974,28 @@ viewSpinner sp palette deployAlpha =
                  else
                     palette.primary
                 )
-            , SA.fillOpacity
-                (if spinning then
-                    "0.9"
-
-                 else
-                    "0.72"
-                )
-            , SA.stroke colInk
-            , SA.strokeWidth "0.9"
+            , SA.stroke colOutlineDark
+            , SA.strokeWidth "1.2"
             ]
             []
+        , -- Specular highlight stripe on blade
+          if bladeHalfH > 2.2 then
+            line
+                [ SA.x1 (ff (leftX + 6))
+                , SA.y1 (ff sp.y)
+                , SA.x2 (ff (rightX - 6))
+                , SA.y2 (ff sp.y)
+                , SA.stroke colSpecular
+                , SA.strokeWidth "1.2"
+                , SA.strokeLinecap "round"
+                ]
+                []
+
+          else
+            g [] []
         , -- Post rivets
-          circle [ SA.cx (ff leftX), SA.cy (ff sp.y), SA.r "2.4", SA.fill palette.bright, SA.stroke colInk, SA.strokeWidth "0.8" ] []
-        , circle [ SA.cx (ff rightX), SA.cy (ff sp.y), SA.r "2.4", SA.fill palette.bright, SA.stroke colInk, SA.strokeWidth "0.8" ] []
+          circle [ SA.cx (ff leftX), SA.cy (ff sp.y), SA.r "2.6", SA.fill palette.bright, SA.stroke colOutlineDark, SA.strokeWidth "1" ] []
+        , circle [ SA.cx (ff rightX), SA.cy (ff sp.y), SA.r "2.6", SA.fill palette.bright, SA.stroke colOutlineDark, SA.strokeWidth "1" ] []
         ]
 
 
@@ -1296,31 +1370,52 @@ viewPopBumpers bumpers palette deployAlpha =
                     , circle
                         [ SA.cx (ff pb.x)
                         , SA.cy (ff pb.y)
-                        , SA.r (ff (pb.r + scaleBoost))
-                        , SA.fill
-                            (if pb.hitFlash > 0.2 then
-                                palette.bright
-
-                             else
-                                colPaneHeader
-                            )
-                        , SA.stroke palette.primary
-                        , SA.strokeWidth "2.5"
+                        , SA.r (ff (pb.r + scaleBoost + 1.5))
+                        , SA.fill colHousing
+                        , SA.stroke colOutlineDark
+                        , SA.strokeWidth "1.4"
                         ]
                         []
                     , circle
                         [ SA.cx (ff pb.x)
                         , SA.cy (ff pb.y)
-                        , SA.r (ff ((pb.r + scaleBoost) * 0.72))
-                        , SA.fill colGold
-                        , SA.stroke colInk
-                        , SA.strokeWidth "1.2"
+                        , SA.r (ff (pb.r + scaleBoost))
+                        , SA.fill
+                            (if pb.hitFlash > 0.2 then
+                                colSpecular
+
+                             else
+                                colSocket
+                            )
+                        , SA.stroke
+                            (if pb.hitFlash > 0.2 then
+                                palette.bright
+
+                             else
+                                palette.primary
+                            )
+                        , SA.strokeWidth "2.6"
+                        ]
+                        []
+                    , circle
+                        [ SA.cx (ff pb.x)
+                        , SA.cy (ff pb.y)
+                        , SA.r (ff ((pb.r + scaleBoost) * 0.68))
+                        , SA.fill
+                            (if pb.hitFlash > 0.2 then
+                                palette.bright
+
+                             else
+                                palette.primary
+                            )
+                        , SA.stroke colOutlineDark
+                        , SA.strokeWidth "1.3"
                         ]
                         []
                     , text_
                         [ SA.x (ff pb.x)
                         , SA.y (ff (pb.y + 3))
-                        , SA.fill colInk
+                        , SA.fill colOutlineDark
                         , SA.fontFamily "ui-monospace, SFMono-Regular, \"JetBrains Mono\", Menlo, monospace"
                         , SA.fontSize "9"
                         , SA.fontWeight "700"
@@ -1361,8 +1456,7 @@ viewWordTargets targets maybeMascot palette deployAlpha =
                             , SA.width (ff rw)
                             , SA.height (ff rh)
                             , SA.rx "3"
-                            , SA.fill palette.soft
-                            , SA.fillOpacity (ff (0.72 + tg.hitFlash * 0.28))
+                            , SA.fill "none"
                             , SA.stroke
                                 (if tg.hitFlash > 0.1 then
                                     palette.bright
@@ -1370,61 +1464,28 @@ viewWordTargets targets maybeMascot palette deployAlpha =
                                  else
                                     palette.primary
                                 )
-                            , SA.strokeOpacity (ff (0.7 + tg.hitFlash * 0.3))
                             , SA.strokeWidth
                                 (if tg.hitFlash > 0.1 then
-                                    "1.6"
+                                    "2.2"
 
                                  else
-                                    "1.1"
+                                    "1.6"
                                 )
                             ]
                             []
                         , circle
-                            [ SA.cx (ff (rx + rw - 3.5))
-                            , SA.cy (ff (ry + 3.5))
-                            , SA.r "1.6"
+                            [ SA.cx (ff (rx + rw - 3))
+                            , SA.cy (ff (ry + 3))
+                            , SA.r "2.4"
                             , SA.fill palette.bright
+                            , SA.stroke colOutlineDark
+                            , SA.strokeWidth "1"
                             ]
                             []
                         ]
 
                     else
-                        [ rect
-                            [ SA.x (ff rx)
-                            , SA.y (ff ry)
-                            , SA.width (ff rw)
-                            , SA.height (ff rh)
-                            , SA.rx "3"
-                            , SA.fill "none"
-                            , SA.stroke colBorderStrong
-                            , SA.strokeOpacity "0.42"
-                            , SA.strokeWidth "0.9"
-                            ]
-                            []
-                        , line
-                            [ SA.x1 (ff (rx + 4))
-                            , SA.y1 (ff ry)
-                            , SA.x2 (ff (rx + rw - 4))
-                            , SA.y2 (ff ry)
-                            , SA.stroke palette.primary
-                            , SA.strokeOpacity "0.42"
-                            , SA.strokeWidth "1.2"
-                            , SA.strokeLinecap "round"
-                            ]
-                            []
-                        , line
-                            [ SA.x1 (ff (rx + 4))
-                            , SA.y1 (ff (ry + rh))
-                            , SA.x2 (ff (rx + rw - 4))
-                            , SA.y2 (ff (ry + rh))
-                            , SA.stroke palette.primary
-                            , SA.strokeOpacity "0.32"
-                            , SA.strokeWidth "1.1"
-                            , SA.strokeLinecap "round"
-                            ]
-                            []
-                        ]
+                        []
 
                 hitBurstNode =
                     if tg.hitFlash > 0.04 || tg.kick > 0.04 then
