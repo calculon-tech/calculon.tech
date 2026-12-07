@@ -49,6 +49,7 @@ type alias StepOutcome =
     , gameOver : Bool
     , triggeredNudge : Bool
     , newHighScore : Maybe Int
+    , sfxEvents : List ( String, Int )
     }
 
 
@@ -802,6 +803,7 @@ stepPhysics dt model0 =
             , gameOver = False
             , triggeredNudge = shouldNudge
             , newHighScore = Nothing
+            , sfxEvents = []
             }
 
         afterTunnel =
@@ -1276,6 +1278,7 @@ collideRails outcome =
                                         , particles = nextParts
                                         , seed = nextSd
                                         , leds = pulseLed "ACT" m0.nowMs acc.leds
+                                        , sfx = acc.sfx ++ [ ( "slingshot", m0.combo ) ]
                                         }
 
                                     else
@@ -1287,7 +1290,7 @@ collideRails outcome =
                             else
                                 acc
                         )
-                        { ball = initialBall, particles = m0.particles, seed = m0.seed, leds = m0.leds }
+                        { ball = initialBall, particles = m0.particles, seed = m0.seed, leds = m0.leds, sfx = outcome.sfxEvents }
                         allRails
             in
             { outcome
@@ -1298,6 +1301,7 @@ collideRails outcome =
                         , seed = res.seed
                         , leds = res.leds
                     }
+                , sfxEvents = res.sfx
             }
 
 
@@ -1502,8 +1506,11 @@ collidePopBumpers outcome =
                                                     , leds = pulseLed "ACT" m.nowMs m.leds
                                                 }
                                         }
+
+                                    afterPoints =
+                                        awardPoints 25 pb.x (pb.y - pb.r) "BUMPER" Nothing updatedOutcome
                                 in
-                                awardPoints 25 pb.x (pb.y - pb.r) "BUMPER" Nothing updatedOutcome
+                                { afterPoints | sfxEvents = afterPoints.sfxEvents ++ [ ( "bumper", afterPoints.model.combo ) ] }
 
                             else
                                 scan tailBumpers (pb :: acc)
@@ -1574,14 +1581,17 @@ collideMascot outcome =
                                 }
                             , hitMascot = True
                         }
+
+                    afterPoints =
+                        awardPoints
+                            500
+                            mb.x
+                            (mb.y - mb.r)
+                            "JACKPOT"
+                            (Just ("JACKPOT +" ++ String.fromInt (500 * nextCombo)))
+                            updatedOutcome
                 in
-                awardPoints
-                    500
-                    mb.x
-                    (mb.y - mb.r)
-                    "JACKPOT"
-                    (Just ("JACKPOT +" ++ String.fromInt (500 * nextCombo)))
-                    updatedOutcome
+                { afterPoints | sfxEvents = afterPoints.sfxEvents ++ [ ( "mascot", afterPoints.model.combo ) ] }
 
             else
                 outcome
@@ -1655,14 +1665,17 @@ collideTunnels outcome =
                                                         , leds = pulseLed "PORT" m.nowMs m.leds
                                                     }
                                             }
+
+                                        afterPoints =
+                                            awardPoints
+                                                50
+                                                tn.x
+                                                (tn.y - tn.r)
+                                                ("WARP " ++ tn.label)
+                                                (Just ("WARP +" ++ String.fromInt (50 * nextCombo)))
+                                                updatedOutcome
                                     in
-                                    awardPoints
-                                        50
-                                        tn.x
-                                        (tn.y - tn.r)
-                                        ("WARP " ++ tn.label)
-                                        (Just ("WARP +" ++ String.fromInt (50 * nextCombo)))
-                                        updatedOutcome
+                                    { afterPoints | sfxEvents = afterPoints.sfxEvents ++ [ ( "tunnel", afterPoints.model.combo ) ] }
 
                                 else
                                     scan (idx + 1) tailTunnels
@@ -1808,8 +1821,11 @@ collideTargets outcome =
                                                             , leds = pulseLed "PORT" m.nowMs m.leds
                                                         }
                                                 }
+
+                                            afterPoints =
+                                                awardPoints 10 cx cy tg.word Nothing nextOutcome
                                         in
-                                        awardPoints 10 cx cy tg.word Nothing nextOutcome
+                                        { afterPoints | sfxEvents = afterPoints.sfxEvents ++ [ ( "word", afterPoints.model.combo ) ] }
 
                                     else
                                         scan tailTargets (tg :: acc)
@@ -1872,6 +1888,7 @@ capSpeedAndCheckDrain outcome =
                                     , combo = 1
                                 }
                             , gameOver = True
+                            , sfxEvents = outcome.sfxEvents ++ [ ( "drain", 1 ) ]
                         }
 
                     else
@@ -1883,6 +1900,7 @@ capSpeedAndCheckDrain outcome =
                                     , combo = 1
                                     , relaunchTimer = 0.5
                                 }
+                            , sfxEvents = outcome.sfxEvents ++ [ ( "drain", 1 ) ]
                         }
 
                 else

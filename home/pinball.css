@@ -911,6 +911,46 @@
   color: var(--ink);
 }
 
+.term-home .pb-hdr-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  flex-shrink: 0;
+}
+
+.term-home .pb-sfx-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--pane-header);
+  color: var(--ink-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  height: 22px;
+  padding: 0 0.42rem;
+  border-radius: 3px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.term-home .pb-sfx-btn:hover {
+  border-color: var(--gold);
+  color: var(--ink);
+}
+
+.term-home .pb-sfx-btn.is-on {
+  border-color: var(--gold);
+  background: var(--accent-soft);
+  color: var(--gold);
+  box-shadow: 0 0 8px var(--lamp-glow);
+}
+
 .term-home .pb-icon-btn {
   appearance: none;
   border: 1px solid var(--border);

@@ -320,15 +320,18 @@ viewScorePanel model =
         , div [ class "pb-scores-body" ]
             [ div [ class "pb-sb-hdr" ]
                 [ span [ class "pb-sb-title" ] [ text "PINBALL SCORES" ]
-                , button
-                    [ type_ "button"
-                    , class "pb-icon-btn"
-                    , hidden (not playing)
-                    , title "Exit pinball (Esc)"
-                    , attribute "aria-label" "Exit pinball"
-                    , onClick ExitGame
+                , div [ class "pb-hdr-actions" ]
+                    [ viewSfxButton model.soundEnabled
+                    , button
+                        [ type_ "button"
+                        , class "pb-icon-btn"
+                        , hidden (not playing)
+                        , title "Exit pinball (Esc)"
+                        , attribute "aria-label" "Exit pinball"
+                        , onClick ExitGame
+                        ]
+                        [ text "×" ]
                     ]
-                    [ text "×" ]
                 ]
             , div [ class "pb-sb-live", hidden (not playing) ]
                 [ div [ class "pb-sb-display" ]
@@ -500,6 +503,44 @@ viewBoardRow myLower row =
         ]
 
 
+viewSfxButton : Bool -> Html Msg
+viewSfxButton soundEnabled =
+    button
+        [ type_ "button"
+        , class
+            (if soundEnabled then
+                "pb-sfx-btn is-on"
+
+             else
+                "pb-sfx-btn"
+            )
+        , title "Toggle synth sound effects (M)"
+        , attribute "aria-label"
+            (if soundEnabled then
+                "Mute pinball sound effects"
+
+             else
+                "Enable pinball sound effects"
+            )
+        , attribute "aria-pressed"
+            (if soundEnabled then
+                "true"
+
+             else
+                "false"
+            )
+        , onClick ToggleSound
+        ]
+        [ text
+            (if soundEnabled then
+                "SFX ON"
+
+             else
+                "SFX OFF"
+            )
+        ]
+
+
 viewMobileBar : Model -> Bool -> Html Msg
 viewMobileBar model visible =
     div [ class "pb-mobile-bar", hidden (not visible) ]
@@ -513,7 +554,8 @@ viewMobileBar model visible =
                 [ strong [] [ text (String.fromInt model.combo ++ "x") ] ]
             ]
         , div [ class "pb-mb-actions" ]
-            [ button
+            [ viewSfxButton model.soundEnabled
+            , button
                 [ type_ "button"
                 , class "pb-mb-btn"
                 , onClick NudgeOrLaunch
@@ -581,13 +623,16 @@ viewPromptCard model visible =
     div ([ class "pb-prompt", hidden (not visible) ] ++ posAttrs)
         [ div [ class "pb-prompt-hdr" ]
             [ span [ class "pb-prompt-title" ] [ text "PINBALL // PLAY" ]
-            , button
-                [ type_ "button"
-                , class "pb-icon-btn"
-                , attribute "aria-label" "Close pinball menu"
-                , onClick ExitGame
+            , div [ class "pb-hdr-actions" ]
+                [ viewSfxButton model.soundEnabled
+                , button
+                    [ type_ "button"
+                    , class "pb-icon-btn"
+                    , attribute "aria-label" "Close pinball menu"
+                    , onClick ExitGame
+                    ]
+                    [ text "×" ]
                 ]
-                [ text "×" ]
             ]
         , p [ class "pb-prompt-copy" ] [ text copyText ]
         , div [ class "pb-prompt-stats", hidden (not isGameOver) ]

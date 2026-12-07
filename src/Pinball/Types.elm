@@ -276,6 +276,7 @@ type alias Model =
     , reducedMotion : Bool
     , scoresUrl : String
     , mode : Mode
+    , soundEnabled : Bool
     , promptSide : Side
     , tick : Int
     , nowMs : Float
@@ -339,6 +340,7 @@ type Msg
     | OpenPrompt Side
     | StartGame
     | ExitGame
+    | ToggleSound
     | NudgeOrLaunch
     | PlungerDown
     | PlungerUp

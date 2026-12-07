@@ -1,4 +1,6 @@
-// Thin JS port shim for Elm pinball: DOM word-rect scanning, persistence, and mascot wink.
+// Thin JS port shim for Elm pinball: DOM word-rect scanning, persistence, audio, and mascot wink.
+import { createPinballAudio } from "./pinball-audio.mjs";
+
 function loadStorage(key, fallback) {
   try {
     const v = window.localStorage.getItem(key);
@@ -75,6 +77,7 @@ function scanTargets(bounds) {
 }
 
 export function createPinballBridge(app) {
+  const audio = createPinballAudio();
   let lastBounds = null;
   let playing = false;
   let scanTimer = 0;
@@ -118,6 +121,11 @@ export function createPinballBridge(app) {
     } else if (intent.kind === "pinballWinkMascot") {
       const m = document.querySelector("#term-session mascot-avatar");
       if (m && typeof m._triggerWink === "function") m._triggerWink();
+    } else if (intent.kind === "pinballSound") {
+      audio.play(intent.sfx, intent.combo || 1);
+    } else if (intent.kind === "pinballAudioState") {
+      audio.setEnabled(Boolean(intent.enabled));
+      audio.setPlaying(Boolean(intent.playing));
     }
   };
 }

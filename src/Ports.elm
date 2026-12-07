@@ -5,9 +5,11 @@ port module Ports exposing
     , sendFocusCmd
     , sendIntent
     , sendOpenUrlCmd
+    , sendPinballAudioStateCmd
     , sendPinballDomStateCmd
     , sendPinballNudgeCookieCmd
     , sendPinballScanCmd
+    , sendPinballSoundCmd
     , sendPinballStorageCmd
     , sendPinballWinkMascotCmd
     , sendScrollBottomCmd
@@ -140,4 +142,26 @@ sendPinballWinkMascotCmd =
     sendIntent
         (Encode.object
             [ ( "kind", Encode.string "pinballWinkMascot" ) ]
+        )
+
+
+sendPinballSoundCmd : String -> Int -> Cmd msg
+sendPinballSoundCmd sfx combo =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballSound" )
+            , ( "sfx", Encode.string sfx )
+            , ( "combo", Encode.int combo )
+            ]
+        )
+
+
+sendPinballAudioStateCmd : Bool -> Bool -> Cmd msg
+sendPinballAudioStateCmd enabled playing =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballAudioState" )
+            , ( "enabled", Encode.bool enabled )
+            , ( "playing", Encode.bool playing )
+            ]
         )

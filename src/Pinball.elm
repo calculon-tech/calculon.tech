@@ -50,9 +50,11 @@ import Ports
     exposing
         ( pinballTargetsScanned
         , sendBlurCmd
+        , sendPinballAudioStateCmd
         , sendPinballDomStateCmd
         , sendPinballNudgeCookieCmd
         , sendPinballScanCmd
+        , sendPinballSoundCmd
         , sendPinballStorageCmd
         , sendPinballWinkMascotCmd
         )
@@ -112,6 +114,7 @@ init reducedMotion siteOrigin flags =
             , reducedMotion = reducedMotion
             , scoresUrl = apiUrl
             , mode = Idle
+            , soundEnabled = False
             , promptSide = LeftSide
             , tick = 0
             , nowMs = 0
@@ -225,6 +228,35 @@ scanCmdFor model =
         }
 
 
+sfxCmd : Bool -> String -> Int -> Cmd Msg
+sfxCmd soundEnabled kind combo =
+    if soundEnabled then
+        sendPinballSoundCmd kind combo
+
+    else
+        Cmd.none
+
+
+flipperSoundCmd : Model -> Bool -> Cmd Msg
+flipperSoundCmd model wasPressed =
+    if model.mode == Playing && not wasPressed then
+        sfxCmd model.soundEnabled "flipper" 1
+
+    else
+        Cmd.none
+
+
+releasePlunger : Model -> ( Model, Cmd Msg )
+releasePlunger model =
+    if model.mode == Playing && model.ballState == OnPlunger && model.plungerHeld then
+        ( firePlunger model
+        , sfxCmd model.soundEnabled "launch" 1
+        )
+
+    else
+        ( { model | plungerHeld = False }, Cmd.none )
+
+
 startGame : Model -> ( Model, Cmd Msg )
 startGame model =
     if not model.enabled then
@@ -266,6 +298,8 @@ startGame model =
         ( started
         , Cmd.batch
             [ sendPinballDomStateCmd True True
+            , sendPinballAudioStateCmd model.soundEnabled True
+            , sfxCmd model.soundEnabled "start" 1
             , sendBlurCmd
             ]
         )
@@ -296,7 +330,10 @@ exitGame model =
                 |> recomputeLayout model.playfield.width model.playfield.height
     in
     ( exited
-    , sendPinballDomStateCmd False False
+    , Cmd.batch
+        [ sendPinballDomStateCmd False False
+        , sendPinballAudioStateCmd model.soundEnabled False
+        ]
     )
 
 
@@ -341,6 +378,8 @@ showGameOver model =
     , Cmd.batch
         [ highSaveCmd
         , sendPinballDomStateCmd True False
+        , sendPinballAudioStateCmd model.soundEnabled False
+        , sfxCmd model.soundEnabled "gameover" 1
         , submitCmd
         ]
     )
@@ -499,6 +538,13 @@ update msg model =
 
                         else
                             Cmd.none
+
+                    sfxCmds =
+                        if model.soundEnabled then
+                            List.map (\( sfx, combo ) -> sendPinballSoundCmd sfx combo) outcome.sfxEvents
+
+                        else
+                            []
                 in
                 if outcome.gameOver then
                     let
@@ -506,12 +552,12 @@ update msg model =
                             showGameOver outcome.model
                     in
                     ( overModel
-                    , Cmd.batch [ launchScanCmd, highCmd, winkCmd, nudgeCmd, overCmd ]
+                    , Cmd.batch (launchScanCmd :: highCmd :: winkCmd :: nudgeCmd :: overCmd :: sfxCmds)
                     )
 
                 else
                     ( outcome.model
-                    , Cmd.batch [ launchScanCmd, highCmd, winkCmd, nudgeCmd ]
+                    , Cmd.batch (launchScanCmd :: highCmd :: winkCmd :: nudgeCmd :: sfxCmds)
                     )
 
         TargetsScanned val ->
@@ -555,6 +601,18 @@ update msg model =
         ExitGame ->
             exitGame model
 
+        ToggleSound ->
+            let
+                nextEnabled =
+                    not model.soundEnabled
+            in
+            ( { model | soundEnabled = nextEnabled }
+            , Cmd.batch
+                [ sendPinballAudioStateCmd nextEnabled (model.mode == Playing)
+                , sfxCmd nextEnabled "start" 1
+                ]
+            )
+
         NudgeOrLaunch ->
             ( nudgeOrLaunch model, Cmd.none )
 
@@ -566,11 +624,7 @@ update msg model =
                 ( model, Cmd.none )
 
         PlungerUp ->
-            if model.mode == Playing && model.ballState == OnPlunger && model.plungerHeld then
-                ( firePlunger model, Cmd.none )
-
-            else
-                ( { model | plungerHeld = False }, Cmd.none )
+            releasePlunger model
 
         DismissNudge ->
             ( { model | nudged = True, showNudge = False }
@@ -585,7 +639,7 @@ update msg model =
                             | leftPressed = True
                             , leds = pulseLed "ACT" model.nowMs model.leds
                           }
-                        , Cmd.none
+                        , flipperSoundCmd model model.leftPressed
                         )
 
                     RightSide ->
@@ -593,7 +647,7 @@ update msg model =
                             | rightPressed = True
                             , leds = pulseLed "ACT" model.nowMs model.leds
                           }
-                        , Cmd.none
+                        , flipperSoundCmd model model.rightPressed
                         )
 
             else
@@ -601,20 +655,16 @@ update msg model =
 
         PointerUpGlobal ->
             let
-                mAfterPlunger =
-                    if model.mode == Playing && model.ballState == OnPlunger && model.plungerHeld then
-                        firePlunger model
-
-                    else
-                        { model | plungerHeld = False }
+                ( mAfterPlunger, launchCmd ) =
+                    releasePlunger model
             in
             if mAfterPlunger.leftPressed || mAfterPlunger.rightPressed then
                 ( { mAfterPlunger | leftPressed = False, rightPressed = False }
-                , Cmd.none
+                , launchCmd
                 )
 
             else
-                ( mAfterPlunger, Cmd.none )
+                ( mAfterPlunger, launchCmd )
 
         TouchFlipperDown side pid ->
             case side of
@@ -623,7 +673,7 @@ update msg model =
                         | leftPointers = Set.insert pid model.leftPointers
                         , leftPressed = True
                       }
-                    , Cmd.none
+                    , flipperSoundCmd model model.leftPressed
                     )
 
                 RightSide ->
@@ -631,7 +681,7 @@ update msg model =
                         | rightPointers = Set.insert pid model.rightPointers
                         , rightPressed = True
                       }
-                    , Cmd.none
+                    , flipperSoundCmd model model.rightPressed
                     )
 
         TouchFlipperUp side pid ->
@@ -667,6 +717,9 @@ update msg model =
             else if key == "Escape" then
                 exitGame model
 
+            else if String.toLower key == "m" then
+                update ToggleSound model
+
             else if model.mode == Prompt || model.mode == GameOver then
                 if key == "Enter" || key == " " then
                     startGame model
@@ -689,7 +742,7 @@ update msg model =
                             else
                                 model.leds
                       }
-                    , Cmd.none
+                    , flipperSoundCmd model model.leftPressed
                     )
 
                 else if code == "ArrowRight" || code == "ShiftRight" || lower == "d" || lower == "/" then
@@ -702,7 +755,7 @@ update msg model =
                             else
                                 model.leds
                       }
-                    , Cmd.none
+                    , flipperSoundCmd model model.rightPressed
                     )
 
                 else if code == "ArrowDown" || key == "ArrowDown" then
@@ -741,11 +794,7 @@ update msg model =
                     ( { model | rightPressed = False }, Cmd.none )
 
                 else if code == "Space" || lower == " " || code == "ArrowDown" || key == "ArrowDown" then
-                    if model.ballState == OnPlunger && model.plungerHeld then
-                        ( firePlunger model, Cmd.none )
-
-                    else
-                        ( { model | plungerHeld = False }, Cmd.none )
+                    releasePlunger model
 
                 else
                     ( model, Cmd.none )
