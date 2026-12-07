@@ -18,9 +18,13 @@ import Pinball.Leaderboard
     exposing
         ( fetchLeaderboardCmd
         , handleGotLeaderboard
+        , handleGotPasskeyResult
         , handleGotSubmitScore
         , handleGotTurnstileToken
         , scoresApiUrl
+        , startPasskeyLogin
+        , startPasskeyLogout
+        , startPasskeyRegister
         , submitScore
         )
 import Pinball.Physics
@@ -64,6 +68,7 @@ import Pinball.View
 import Ports
     exposing
         ( pinballLivePlayers
+        , pinballPasskeyResult
         , pinballTargetsScanned
         , pinballTurnstileToken
         , sendBlurCmd
@@ -197,6 +202,10 @@ init reducedMotion siteOrigin flags =
             , boardStatus = Nothing
             , turnstileSiteKey = Nothing
             , pendingScoreSubmit = Nothing
+            , passkeySupported = flags.passkeySupported
+            , passkeyUser = Nothing
+            , passkeyBusy = False
+            , editingUsername = String.isEmpty cleanUser
             }
     in
     ( model
@@ -1255,8 +1264,26 @@ update msg model =
         UsernameChanged val ->
             ( { model | usernameInput = String.left 12 val }, Cmd.none )
 
+        EditUsernameClicked ->
+            ( { model | editingUsername = True, usernameInput = model.username }, Cmd.none )
+
+        CancelEditUsername ->
+            ( { model | editingUsername = False, usernameInput = model.username }, Cmd.none )
+
         SubmitScoreForm ->
             submitScore True model
+
+        PasskeyRegisterClicked ->
+            startPasskeyRegister model
+
+        PasskeyLoginClicked ->
+            startPasskeyLogin model
+
+        PasskeyLogoutClicked ->
+            startPasskeyLogout model
+
+        GotPasskeyResult val ->
+            handleGotPasskeyResult val model
 
         GotLeaderboard res ->
             handleGotLeaderboard res model
@@ -1335,6 +1362,7 @@ subscriptions model =
             Sub.batch
                 [ pinballTurnstileToken GotTurnstileToken
                 , pinballLivePlayers (\n -> GotPresence (Ok n))
+                , pinballPasskeyResult GotPasskeyResult
                 ]
 
           else

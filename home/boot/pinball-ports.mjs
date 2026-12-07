@@ -1,5 +1,6 @@
 // Thin JS port shim for Elm pinball: DOM word-rect scanning, persistence, audio, and mascot wink.
 import { createPinballAudio } from "./pinball-audio.mjs";
+import { createPinballPasskey, isPasskeySupported } from "./pinball-passkey.mjs";
 import { setMascotBallTarget, clearMascotBallTarget } from "./mascot.mjs";
 
 const SAVED_GAME_KEY = "calculon_pinball_saved_game";
@@ -171,7 +172,8 @@ export function readPinballFlags() {
     submitOptIn: loadStorage("calculon_pinball_submit_opt", "false") === "true",
     nudged: nudged,
     savedGame: readSavedGame(),
-    sessionId: loadOrCreateSessionId()
+    sessionId: loadOrCreateSessionId(),
+    passkeySupported: isPasskeySupported()
   };
 }
 
@@ -227,6 +229,7 @@ function scanTargets(bounds) {
 
 export function createPinballBridge(app) {
   const audio = createPinballAudio();
+  const passkey = createPinballPasskey(app);
   let lastBounds = null;
   let playing = false;
   let scanTimer = 0;
@@ -476,6 +479,12 @@ export function createPinballBridge(app) {
       presenceUrl = typeof intent.presenceUrl === "string" ? intent.presenceUrl : "";
       presenceSessionId = typeof intent.sessionId === "string" ? intent.sessionId : "";
       openPresenceStream(typeof intent.streamUrl === "string" ? intent.streamUrl : "");
+    } else if (intent.kind === "pinballPasskeyRegister") {
+      passkey.register(intent.name);
+    } else if (intent.kind === "pinballPasskeyLogin") {
+      passkey.login();
+    } else if (intent.kind === "pinballPasskeyLogout") {
+      passkey.logout();
     }
   };
 }

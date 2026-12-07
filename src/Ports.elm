@@ -1,5 +1,6 @@
 port module Ports exposing
     ( pinballLivePlayers
+    , pinballPasskeyResult
     , pinballTargetsScanned
     , pinballTurnstileToken
     , sendBlurCmd
@@ -11,6 +12,9 @@ port module Ports exposing
     , sendPinballClearSaveCmd
     , sendPinballDomStateCmd
     , sendPinballNudgeCookieCmd
+    , sendPinballPasskeyLoginCmd
+    , sendPinballPasskeyLogoutCmd
+    , sendPinballPasskeyRegisterCmd
     , sendPinballPresenceStreamCmd
     , sendPinballSaveGameCmd
     , sendPinballScanCmd
@@ -44,6 +48,9 @@ port pinballTurnstileToken : (Decode.Value -> msg) -> Sub msg
 
 
 port pinballLivePlayers : (Int -> msg) -> Sub msg
+
+
+port pinballPasskeyResult : (Decode.Value -> msg) -> Sub msg
 
 
 
@@ -216,4 +223,30 @@ sendPinballPresenceStreamCmd streamUrl presenceUrl sessionId =
             , ( "presenceUrl", Encode.string presenceUrl )
             , ( "sessionId", Encode.string sessionId )
             ]
+        )
+
+
+sendPinballPasskeyRegisterCmd : String -> Cmd msg
+sendPinballPasskeyRegisterCmd name =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballPasskeyRegister" )
+            , ( "name", Encode.string name )
+            ]
+        )
+
+
+sendPinballPasskeyLoginCmd : Cmd msg
+sendPinballPasskeyLoginCmd =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballPasskeyLogin" ) ]
+        )
+
+
+sendPinballPasskeyLogoutCmd : Cmd msg
+sendPinballPasskeyLogoutCmd =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballPasskeyLogout" ) ]
         )

@@ -105,6 +105,7 @@ view model =
         , viewPlungerButton model
         , viewMobileBar model showMobilePlay
         , viewPromptCard model isPrompt
+        , viewNudgeOverlay model
         ]
 
 
@@ -461,7 +462,6 @@ viewScorePanel model =
                     , strong [ class "pb-sb-you-val" ] [ text (formatScore best) ]
                     ]
                  , div [ class "pb-sb-you-meta" ] [ text youRankText ]
-                 , viewNudgeBanner model.showNudge
                  ]
                     ++ viewOptInAndForm model
                     ++ [ viewBoardStatus model ]
@@ -478,23 +478,256 @@ viewScorePanel model =
         ]
 
 
-viewNudgeBanner : Bool -> Html Msg
-viewNudgeBanner showNudge =
-    div [ class "pb-sb-nudge", hidden (not showNudge) ]
-        [ span [] [ text "Nice run! Upload your high score to the leaderboard." ]
-        , button
-            [ type_ "button"
-            , class "pb-nudge-close"
-            , attribute "aria-label" "Dismiss reminder"
-            , onClick DismissNudge
+viewNudgeOverlay : Model -> Html Msg
+viewNudgeOverlay model =
+    let
+        visible =
+            model.showNudge && model.mode /= Playing
+
+        best =
+            max model.highScore model.score
+
+        trimmedInput =
+            String.trim model.usernameInput
+    in
+    div
+        [ class "pb-nudge-overlay"
+        , hidden (not visible)
+        , attribute "role" "dialog"
+        , attribute "aria-label" "Save pinball high score"
+        , stopPropagationOn "pointerdown" (Decode.succeed ( NoOp, True ))
+        ]
+        [ div [ class "pb-nudge-card" ]
+            [ div [ class "pb-nudge-hdr" ]
+                [ span [ class "pb-nudge-title" ] [ text "HIGH SCORE // SAVE" ]
+                , button
+                    [ type_ "button"
+                    , class "pb-icon-btn"
+                    , attribute "aria-label" "Dismiss save prompt"
+                    , onClick DismissNudge
+                    ]
+                    [ text "×" ]
+                ]
+            , div [ class "pb-nudge-score" ] [ text (formatScore best) ]
+            , p [ class "pb-nudge-copy" ] [ text "Post your score to the global leaderboard?" ]
+            , case model.passkeyUser of
+                Just authName ->
+                    div [ class "pb-nudge-actions" ]
+                        [ span [ class "pb-id-badge pb-id-badge--verified" ]
+                            [ span [ class "pb-id-k" ] [ text "KEY:" ]
+                            , strong [ class "pb-id-name" ] [ text authName ]
+                            ]
+                        , button
+                            [ type_ "button"
+                            , class "pb-sb-submit"
+                            , disabled (model.submitting || model.passkeyBusy)
+                            , onClick SubmitScoreForm
+                            ]
+                            [ text "Save" ]
+                        ]
+
+                Nothing ->
+                    div [ class "pb-id-wrap" ]
+                        [ form [ class "pb-sb-form", onSubmit SubmitScoreForm ]
+                            [ input
+                                [ type_ "text"
+                                , class "pb-sb-input"
+                                , maxlength 12
+                                , autocomplete False
+                                , spellcheck False
+                                , placeholder "username (12)"
+                                , attribute "aria-label" "Leaderboard username (12 characters max)"
+                                , value model.usernameInput
+                                , onInput UsernameChanged
+                                ]
+                                []
+                            , button
+                                [ type_ "submit"
+                                , class "pb-sb-submit"
+                                , disabled (model.submitting || model.passkeyBusy)
+                                ]
+                                [ text "Save" ]
+                            ]
+                        , if model.passkeySupported then
+                            div [ class "pb-pk-actions" ]
+                                [ if not (String.isEmpty trimmedInput) then
+                                    button
+                                        [ type_ "button"
+                                        , class "pb-pk-btn"
+                                        , disabled (model.passkeyBusy || model.submitting)
+                                        , onClick PasskeyRegisterClicked
+                                        ]
+                                        [ text "Claim Passkey" ]
+
+                                  else
+                                    text ""
+                                , button
+                                    [ type_ "button"
+                                    , class "pb-pk-link"
+                                    , disabled (model.passkeyBusy || model.submitting)
+                                    , onClick PasskeyLoginClicked
+                                    ]
+                                    [ text "Sign in" ]
+                                ]
+
+                          else
+                            text ""
+                        ]
             ]
-            [ text "×" ]
         ]
 
 
 viewOptInAndForm : Model -> List (Html Msg)
 viewOptInAndForm model =
-    [ label [ class "pb-sb-check" ]
+    let
+        showIdentity =
+            model.submitOptIn || model.passkeyUser /= Nothing
+
+        best =
+            max model.highScore model.score
+
+        trimmedInput =
+            String.trim model.usernameInput
+
+        identityControls =
+            if not showIdentity then
+                []
+
+            else
+                case model.passkeyUser of
+                    Just authName ->
+                        [ div [ class "pb-id-wrap" ]
+                            [ div [ class "pb-id-row" ]
+                                [ span [ class "pb-id-badge pb-id-badge--verified", title "Verified passkey handle" ]
+                                    [ span [ class "pb-id-k" ] [ text "KEY:" ]
+                                    , strong [ class "pb-id-name" ] [ text authName ]
+                                    ]
+                                , if best > 0 then
+                                    button
+                                        [ type_ "button"
+                                        , class "pb-sb-submit"
+                                        , disabled (model.submitting || model.passkeyBusy)
+                                        , onClick SubmitScoreForm
+                                        ]
+                                        [ text "Save" ]
+
+                                  else
+                                    text ""
+                                , button
+                                    [ type_ "button"
+                                    , class "pb-pk-link"
+                                    , disabled model.passkeyBusy
+                                    , onClick PasskeyLogoutClicked
+                                    ]
+                                    [ text "Sign out" ]
+                                ]
+                            ]
+                        ]
+
+                    Nothing ->
+                        if not model.editingUsername && not (String.isEmpty model.username) then
+                            [ div [ class "pb-id-wrap" ]
+                                [ div [ class "pb-id-row" ]
+                                    [ span [ class "pb-id-badge", title "Saved leaderboard handle" ]
+                                        [ span [ class "pb-id-k" ] [ text "AS:" ]
+                                        , strong [ class "pb-id-name" ] [ text model.username ]
+                                        ]
+                                    , button
+                                        [ type_ "button"
+                                        , class "pb-sb-submit"
+                                        , disabled (model.submitting || model.passkeyBusy)
+                                        , onClick SubmitScoreForm
+                                        ]
+                                        [ text "Save" ]
+                                    , button
+                                        [ type_ "button"
+                                        , class "pb-pk-link"
+                                        , disabled model.passkeyBusy
+                                        , onClick EditUsernameClicked
+                                        ]
+                                        [ text "Edit" ]
+                                    ]
+                                , if model.passkeySupported then
+                                    div [ class "pb-pk-actions" ]
+                                        [ button
+                                            [ type_ "button"
+                                            , class "pb-pk-btn"
+                                            , disabled (model.passkeyBusy || model.submitting)
+                                            , onClick PasskeyRegisterClicked
+                                            ]
+                                            [ text "Claim Passkey" ]
+                                        ]
+
+                                  else
+                                    text ""
+                                ]
+                            ]
+
+                        else
+                            [ div [ class "pb-id-wrap" ]
+                                [ form
+                                    [ class "pb-sb-form"
+                                    , onSubmit SubmitScoreForm
+                                    ]
+                                    [ input
+                                        [ type_ "text"
+                                        , class "pb-sb-input"
+                                        , maxlength 12
+                                        , autocomplete False
+                                        , spellcheck False
+                                        , placeholder "username (12)"
+                                        , attribute "aria-label" "Leaderboard username (12 characters max)"
+                                        , value model.usernameInput
+                                        , onInput UsernameChanged
+                                        ]
+                                        []
+                                    , button
+                                        [ type_ "submit"
+                                        , class "pb-sb-submit"
+                                        , disabled (model.submitting || model.passkeyBusy)
+                                        ]
+                                        [ text "Save" ]
+                                    , if not (String.isEmpty model.username) then
+                                        button
+                                            [ type_ "button"
+                                            , class "pb-pk-link"
+                                            , attribute "aria-label" "Cancel editing username"
+                                            , disabled model.passkeyBusy
+                                            , onClick CancelEditUsername
+                                            ]
+                                            [ text "×" ]
+
+                                      else
+                                        text ""
+                                    ]
+                                , if model.passkeySupported then
+                                    div [ class "pb-pk-actions" ]
+                                        [ if not (String.isEmpty trimmedInput) then
+                                            button
+                                                [ type_ "button"
+                                                , class "pb-pk-btn"
+                                                , disabled (model.passkeyBusy || model.submitting)
+                                                , onClick PasskeyRegisterClicked
+                                                ]
+                                                [ text "Claim" ]
+
+                                          else
+                                            text ""
+                                        , button
+                                            [ type_ "button"
+                                            , class "pb-pk-link"
+                                            , disabled (model.passkeyBusy || model.submitting)
+                                            , onClick PasskeyLoginClicked
+                                            ]
+                                            [ text "Sign in" ]
+                                        ]
+
+                                  else
+                                    text ""
+                                ]
+                            ]
+    in
+    label [ class "pb-sb-check" ]
         [ input
             [ type_ "checkbox"
             , checked model.submitOptIn
@@ -503,31 +736,7 @@ viewOptInAndForm model =
             []
         , span [] [ text "Submit to leaderboard" ]
         ]
-    , form
-        [ class "pb-sb-form"
-        , hidden (not model.submitOptIn)
-        , onSubmit SubmitScoreForm
-        ]
-        [ input
-            [ type_ "text"
-            , class "pb-sb-input"
-            , maxlength 12
-            , autocomplete False
-            , spellcheck False
-            , placeholder "username (12)"
-            , attribute "aria-label" "Leaderboard username (12 characters max)"
-            , value model.usernameInput
-            , onInput UsernameChanged
-            ]
-            []
-        , button
-            [ type_ "submit"
-            , class "pb-sb-submit"
-            , disabled model.submitting
-            ]
-            [ text "Post" ]
-        ]
-    ]
+        :: identityControls
 
 
 viewBoardStatus : Model -> Html Msg
@@ -827,7 +1036,6 @@ viewPromptCard model visible =
                 [ span [ class "pb-sb-k" ] [ text "YOUR HIGH SCORE" ]
                 , strong [ class "pb-sb-you-val" ] [ text (formatScore best) ]
                 ]
-             , viewNudgeBanner model.showNudge
              ]
                 ++ viewOptInAndForm model
                 ++ [ viewBoardStatus model

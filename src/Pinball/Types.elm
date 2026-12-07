@@ -108,6 +108,7 @@ type alias PinballFlags =
     , nudged : Bool
     , savedGame : Maybe SavedGame
     , sessionId : String
+    , passkeySupported : Bool
     }
 
 
@@ -382,6 +383,7 @@ type alias LeaderboardPayload =
     , total : Int
     , you : Maybe BoardRow
     , turnstileSiteKey : Maybe String
+    , authenticatedUser : Maybe String
     }
 
 
@@ -456,6 +458,10 @@ type alias Model =
     , boardStatus : Maybe BoardStatus
     , turnstileSiteKey : Maybe String
     , pendingScoreSubmit : Maybe PendingScoreSubmit
+    , passkeySupported : Bool
+    , passkeyUser : Maybe String
+    , passkeyBusy : Bool
+    , editingUsername : Bool
     }
 
 
@@ -486,7 +492,13 @@ type Msg
     | KeyUp String String
     | OptInToggled Bool
     | UsernameChanged String
+    | EditUsernameClicked
+    | CancelEditUsername
     | SubmitScoreForm
+    | PasskeyRegisterClicked
+    | PasskeyLoginClicked
+    | PasskeyLogoutClicked
+    | GotPasskeyResult Decode.Value
     | GotLeaderboard (Result Http.Error LeaderboardPayload)
     | GotSubmitScore (Result String LeaderboardPayload)
     | GotTurnstileToken Decode.Value
@@ -605,18 +617,20 @@ decodeBoardRow =
 
 decodeLeaderboardPayload : Decoder LeaderboardPayload
 decodeLeaderboardPayload =
-    Decode.map4
-        (\top maybeTotal you turnstileSiteKey ->
+    Decode.map5
+        (\top maybeTotal you turnstileSiteKey authenticatedUser ->
             { top = top
             , total = Maybe.withDefault (List.length top) maybeTotal
             , you = you
             , turnstileSiteKey = turnstileSiteKey
+            , authenticatedUser = authenticatedUser
             }
         )
         (Decode.oneOf [ Decode.field "top" (Decode.list decodeBoardRow), Decode.succeed [] ])
         (Decode.maybe (Decode.field "total" Decode.int))
         (Decode.oneOf [ Decode.field "you" (Decode.nullable decodeBoardRow), Decode.succeed Nothing ])
         (Decode.oneOf [ Decode.field "turnstileSiteKey" (Decode.nullable Decode.string), Decode.succeed Nothing ])
+        (Decode.oneOf [ Decode.field "authenticatedUser" (Decode.nullable Decode.string), Decode.succeed Nothing ])
 
 
 encodeHitLogEntry : HitLogEntry -> Encode.Value
