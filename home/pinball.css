@@ -157,14 +157,14 @@
 
 @media (min-width: 1100px) {
   :root[data-pinball-playing="true"] .term-home .term-session {
-    transform: scale(0.68);
+    transform: translateY(68px) scale(0.65);
     transform-origin: 50% 18px;
   }
 }
 
 @media (max-width: 1099px) {
   :root[data-pinball-playing="true"] .term-home .term-session {
-    transform: translateY(58px) scale(0.76);
+    transform: translateY(78px) scale(0.73);
     transform-origin: 44% 0;
   }
 }

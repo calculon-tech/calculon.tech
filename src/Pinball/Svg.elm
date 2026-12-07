@@ -203,6 +203,11 @@ viewCanvas model =
             g [] []
         , viewPlungerLane model deployAlpha
         , if deployAlpha > 0.05 then
+            viewWordTargets model.targets model.mascotBumper palette deployAlpha
+
+          else
+            g [] []
+        , if deployAlpha > 0.05 then
             viewLightRing model.lightRing palette model.nowMs deployAlpha
 
           else
@@ -224,11 +229,6 @@ viewCanvas model =
             g [] []
         , if deployAlpha > 0.05 then
             viewPopBumpers model.popBumpers palette deployAlpha
-
-          else
-            g [] []
-        , if deployAlpha > 0.05 then
-            viewWordTargets model.targets model.mascotBumper palette deployAlpha
 
           else
             g [] []
