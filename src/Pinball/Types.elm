@@ -363,6 +363,7 @@ type alias BoardRow =
     { rank : Int
     , name : String
     , score : Int
+    , verified : Bool
     }
 
 
@@ -609,10 +610,11 @@ decodeScanPayload =
 
 decodeBoardRow : Decoder BoardRow
 decodeBoardRow =
-    Decode.map3 BoardRow
+    Decode.map4 BoardRow
         (Decode.field "rank" Decode.int)
         (Decode.field "name" Decode.string)
         (Decode.field "score" Decode.int)
+        (Decode.oneOf [ Decode.field "verified" Decode.bool, Decode.succeed False ])
 
 
 decodeLeaderboardPayload : Decoder LeaderboardPayload

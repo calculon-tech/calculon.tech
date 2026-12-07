@@ -1054,9 +1054,23 @@
 }
 
 .term-home .pb-lb-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  min-width: 0;
+}
+
+.term-home .pb-lb-name-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.term-home .pb-key-icon {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  color: var(--gold);
 }
 
 .term-home .pb-lb-score {
