@@ -38,6 +38,7 @@ import Pinball.Presence
     exposing
         ( fetchLivePlayers
         , presenceApiUrl
+        , presenceStreamUrl
         , sendPresence
         )
 import Pinball.Rack exposing (initLeds, pulseAllLeds, pulseLed, stepLeds)
@@ -62,7 +63,8 @@ import Pinball.Types
 import Pinball.View
 import Ports
     exposing
-        ( pinballTargetsScanned
+        ( pinballLivePlayers
+        , pinballTargetsScanned
         , pinballTurnstileToken
         , sendBlurCmd
         , sendIntent
@@ -70,6 +72,7 @@ import Ports
         , sendPinballClearSaveCmd
         , sendPinballDomStateCmd
         , sendPinballNudgeCookieCmd
+        , sendPinballPresenceStreamCmd
         , sendPinballSaveGameCmd
         , sendPinballScanCmd
         , sendPinballSoundCmd
@@ -202,6 +205,11 @@ init reducedMotion siteOrigin flags =
         , Task.perform GotInitialTime Time.now
         , fetchLeaderboardCmd apiUrl cleanUser
         , fetchLivePlayers presUrl
+        , if enabled then
+            sendPinballPresenceStreamCmd (presenceStreamUrl siteOrigin) presUrl flags.sessionId
+
+          else
+            Cmd.none
         ]
     )
 
@@ -460,6 +468,7 @@ startGame model =
                 { model
                     | mode = Playing
                     , savedGame = Nothing
+                    , livePlayers = max 1 model.livePlayers
                     , deployTarget = 1
                     , score = 0
                     , balls = 3
@@ -555,6 +564,7 @@ resumeGame model =
                     baseResumed =
                         { model
                             | mode = Playing
+                            , livePlayers = max 1 model.livePlayers
                             , deployTarget = 1
                             , score = max 0 saved.score
                             , balls = max 1 saved.balls
@@ -1260,7 +1270,16 @@ update msg model =
         GotPresence res ->
             case res of
                 Ok liveCount ->
-                    ( { model | livePlayers = max 0 liveCount }, Cmd.none )
+                    ( { model
+                        | livePlayers =
+                            if model.mode == Playing then
+                                max 1 liveCount
+
+                            else
+                                max 0 liveCount
+                      }
+                    , Cmd.none
+                    )
 
                 Err _ ->
                     ( model, Cmd.none )
@@ -1268,9 +1287,6 @@ update msg model =
         PresenceTick _ ->
             if model.mode == Playing then
                 ( model, sendPresence model.presenceUrl model.sessionId True )
-
-            else if model.mode == Idle then
-                ( model, fetchLivePlayers model.presenceUrl )
 
             else
                 ( model, Cmd.none )
@@ -1316,7 +1332,10 @@ subscriptions model =
         [ Browser.Events.onResize Resized
         , pinballTargetsScanned TargetsScanned
         , if model.enabled then
-            pinballTurnstileToken GotTurnstileToken
+            Sub.batch
+                [ pinballTurnstileToken GotTurnstileToken
+                , pinballLivePlayers (\n -> GotPresence (Ok n))
+                ]
 
           else
             Sub.none
@@ -1350,9 +1369,6 @@ subscriptions model =
             Sub.none
         , if model.mode == Playing then
             Time.every 25000 PresenceTick
-
-          else if model.mode == Idle then
-            Time.every 30000 PresenceTick
 
           else
             Sub.none

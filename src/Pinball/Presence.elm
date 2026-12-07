@@ -1,6 +1,7 @@
 module Pinball.Presence exposing
     ( fetchLivePlayers
     , presenceApiUrl
+    , presenceStreamUrl
     , sendPresence
     )
 
@@ -30,6 +31,11 @@ presenceApiUrl siteOrigin =
 
     else
         "/home/api/presence"
+
+
+presenceStreamUrl : String -> String
+presenceStreamUrl siteOrigin =
+    presenceApiUrl siteOrigin ++ "/stream"
 
 
 decodeLivePlayers : Decoder Int

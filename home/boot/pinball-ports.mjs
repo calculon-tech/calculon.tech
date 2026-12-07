@@ -232,6 +232,9 @@ export function createPinballBridge(app) {
   let scanTimer = 0;
   let domObserver = null;
   let activeTurnstileCancel = null;
+  let presenceStream = null;
+  let presenceUrl = "";
+  let presenceSessionId = "";
 
   function emitTurnstileResult(payload) {
     if (!app.ports || !app.ports.pinballTurnstileToken) return;
@@ -362,6 +365,51 @@ export function createPinballBridge(app) {
     domObserver.observe(root, { childList: true, subtree: true });
   }
 
+  function openPresenceStream(streamUrl) {
+    if (presenceStream) {
+      try { presenceStream.close(); } catch (_) {}
+      presenceStream = null;
+    }
+    if (!streamUrl || typeof window.EventSource !== "function") return;
+    try {
+      const es = new window.EventSource(streamUrl);
+      es.onmessage = function (e) {
+        if (!app.ports || !app.ports.pinballLivePlayers) return;
+        try {
+          const d = JSON.parse(e.data);
+          if (d && Number.isInteger(d.live) && d.live >= 0) {
+            app.ports.pinballLivePlayers.send(d.live);
+          }
+        } catch (_) {}
+      };
+      presenceStream = es;
+    } catch (_) {}
+  }
+
+  window.addEventListener("pagehide", function () {
+    if (!playing || !presenceUrl || !presenceSessionId) return;
+    const payload = JSON.stringify({ id: presenceSessionId, playing: false });
+    try {
+      if (navigator && typeof navigator.sendBeacon === "function") {
+        const ok = navigator.sendBeacon(
+          presenceUrl,
+          new Blob([payload], { type: "application/json" })
+        );
+        if (ok) return;
+      }
+    } catch (_) {}
+    try {
+      if (typeof window.fetch === "function") {
+        window.fetch(presenceUrl, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: payload,
+          keepalive: true
+        });
+      }
+    } catch (_) {}
+  });
+
   window.addEventListener("scroll", scheduleScan, { capture: true, passive: true });
   window.addEventListener("keydown", function (e) {
     if (!window.__PINBALL_ACTIVE__) return;
@@ -424,6 +472,10 @@ export function createPinballBridge(app) {
       try { window.localStorage.removeItem(SAVED_GAME_KEY); } catch (_) {}
     } else if (intent.kind === "pinballTurnstileRequest") {
       requestTurnstileToken(intent.siteKey);
+    } else if (intent.kind === "pinballPresenceStream") {
+      presenceUrl = typeof intent.presenceUrl === "string" ? intent.presenceUrl : "";
+      presenceSessionId = typeof intent.sessionId === "string" ? intent.sessionId : "";
+      openPresenceStream(typeof intent.streamUrl === "string" ? intent.streamUrl : "");
     }
   };
 }

@@ -1,5 +1,6 @@
 port module Ports exposing
-    ( pinballTargetsScanned
+    ( pinballLivePlayers
+    , pinballTargetsScanned
     , pinballTurnstileToken
     , sendBlurCmd
     , sendCopyCmd
@@ -10,6 +11,7 @@ port module Ports exposing
     , sendPinballClearSaveCmd
     , sendPinballDomStateCmd
     , sendPinballNudgeCookieCmd
+    , sendPinballPresenceStreamCmd
     , sendPinballSaveGameCmd
     , sendPinballScanCmd
     , sendPinballSoundCmd
@@ -39,6 +41,9 @@ port pinballTargetsScanned : (Decode.Value -> msg) -> Sub msg
 
 
 port pinballTurnstileToken : (Decode.Value -> msg) -> Sub msg
+
+
+port pinballLivePlayers : (Int -> msg) -> Sub msg
 
 
 
@@ -198,5 +203,17 @@ sendPinballTurnstileRequestCmd siteKey =
         (Encode.object
             [ ( "kind", Encode.string "pinballTurnstileRequest" )
             , ( "siteKey", Encode.string siteKey )
+            ]
+        )
+
+
+sendPinballPresenceStreamCmd : String -> String -> String -> Cmd msg
+sendPinballPresenceStreamCmd streamUrl presenceUrl sessionId =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballPresenceStream" )
+            , ( "streamUrl", Encode.string streamUrl )
+            , ( "presenceUrl", Encode.string presenceUrl )
+            , ( "sessionId", Encode.string sessionId )
             ]
         )
