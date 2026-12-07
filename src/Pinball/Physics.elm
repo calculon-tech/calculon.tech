@@ -10,6 +10,7 @@ module Pinball.Physics exposing
     , plungerBottomY
     , plungerDividerX
     , plungerLaneCenterX
+    , rotateRollovers
     , segmentClosestPoint
     , solveElbow
     , spawnParticles
@@ -21,8 +22,10 @@ import Pinball.Types
     exposing
         ( Ball
         , BallState(..)
+        , BoardLightMode(..)
         , Flipper
         , Floater
+        , LightRing
         , MascotBumper
         , Mode(..)
         , Model
@@ -31,12 +34,15 @@ import Pinball.Types
         , Point
         , PopBumper
         , Rail
+        , Rollover
         , Side(..)
+        , Spinner
         , Target
         , Tunnel
         , clampFloat
         , easeOutCubic
         , lerp
+        , nextBoardLightMode
         , nextRand
         , plungerLaneWidth
         , shrinkScale
@@ -58,6 +64,9 @@ type alias TableGeometry =
     , rails : List Rail
     , tunnels : List Tunnel
     , popBumpers : List PopBumper
+    , rollovers : List Rollover
+    , spinner : Spinner
+    , lightRing : LightRing
     }
 
 
@@ -261,8 +270,8 @@ buildMascotGuards maybeMascot =
             ]
 
 
-buildGeometry : Playfield -> Bool -> Float -> List Flipper -> TableGeometry
-buildGeometry pf isDesktop deploy prevFlippers =
+buildGeometry : Playfield -> Bool -> Float -> List Flipper -> List Rollover -> Maybe Spinner -> Maybe LightRing -> TableGeometry
+buildGeometry pf isDesktop deploy prevFlippers prevRollovers prevSpinner prevLightRing =
     let
         w =
             pf.width
@@ -284,6 +293,9 @@ buildGeometry pf isDesktop deploy prevFlippers =
 
         centerX =
             (tl + tr) / 2
+
+        playCenterX =
+            (tl + playRight) / 2
 
         playW =
             tr - tl
@@ -419,6 +431,36 @@ buildGeometry pf isDesktop deploy prevFlippers =
         pBottom =
             plungerBottomY pf
 
+        rolloverY =
+            tt
+                + (if isDesktop then
+                    36
+
+                   else
+                    28
+                  )
+
+        rolloverSpacing =
+            if isDesktop then
+                52
+
+            else
+                38
+
+        rolloverR =
+            if isDesktop then
+                14
+
+            else
+                11
+
+        guideHalfH =
+            if isDesktop then
+                14
+
+            else
+                11
+
         rails =
             [ -- Symmetric left & right flipper inlane chutes (below the plunger housing)
               { ax = tl, ay = cfg.deployedY - chuteDrop, bx = deployedLeftX - 3, by = cfg.deployedY - 2, isSlingshot = False }
@@ -426,6 +468,9 @@ buildGeometry pf isDesktop deploy prevFlippers =
             , -- Top corner arches
               { ax = tl, ay = tt + corner, bx = tl + corner, by = tt, isSlingshot = False }
             , { ax = tr - corner, ay = tt, bx = tr, by = tt + corner, isSlingshot = False }
+            , -- Upper-arch rollover lane divider guide-posts
+              { ax = playCenterX - rolloverSpacing / 2, ay = rolloverY - guideHalfH, bx = playCenterX - rolloverSpacing / 2, by = rolloverY + guideHalfH, isSlingshot = False }
+            , { ax = playCenterX + rolloverSpacing / 2, ay = rolloverY - guideHalfH, bx = playCenterX + rolloverSpacing / 2, by = rolloverY + guideHalfH, isSlingshot = False }
             , -- Inner plunger-lane divider wall & floor (cleanly above the right arm)
               { ax = playRight, ay = tt + corner + 22, bx = playRight, by = pBottom, isSlingshot = False }
             , { ax = playRight, ay = pBottom, bx = tr, by = pBottom, isSlingshot = False }
@@ -496,12 +541,109 @@ buildGeometry pf isDesktop deploy prevFlippers =
               , hitFlash = 0
               }
             ]
+
+        prevRolloverAt idx =
+            prevRollovers |> List.drop idx |> List.head
+
+        mkRollover idx rx label mode =
+            let
+                prev =
+                    prevRolloverAt idx
+            in
+            { x = rx
+            , y = rolloverY
+            , r = rolloverR
+            , label = label
+            , lit = Maybe.map .lit prev |> Maybe.withDefault False
+            , pulse = Maybe.map .pulse prev |> Maybe.withDefault 0
+            , cooldown = Maybe.map .cooldown prev |> Maybe.withDefault 0
+            , mode = mode
+            }
+
+        rollovers =
+            [ mkRollover 0 (playCenterX - rolloverSpacing) "R" LightAmber
+            , mkRollover 1 playCenterX "G" LightEmerald
+            , mkRollover 2 (playCenterX + rolloverSpacing) "B" LightCyan
+            ]
+
+        spinner : Spinner
+        spinner =
+            { x =
+                tl
+                    + (if isDesktop then
+                        42
+
+                       else
+                        30
+                      )
+            , y = tt + (tb - tt) * 0.54
+            , halfW =
+                if isDesktop then
+                    18
+
+                else
+                    14
+            , angle = Maybe.map .angle prevSpinner |> Maybe.withDefault 0
+            , spinVel = Maybe.map .spinVel prevSpinner |> Maybe.withDefault 0
+            , spinAccum = Maybe.map .spinAccum prevSpinner |> Maybe.withDefault 0
+            , pulse = Maybe.map .pulse prevSpinner |> Maybe.withDefault 0
+            , cooldown = Maybe.map .cooldown prevSpinner |> Maybe.withDefault 0
+            }
+
+        lightRing : LightRing
+        lightRing =
+            { x = playCenterX
+            , y =
+                tb
+                    - (if isDesktop then
+                        176
+
+                       else
+                        138
+                      )
+            , r =
+                if isDesktop then
+                    46
+
+                else
+                    35
+            , litCount = Maybe.map .litCount prevLightRing |> Maybe.withDefault 0
+            , rank = Maybe.map .rank prevLightRing |> Maybe.withDefault 1
+            , mode = Maybe.map .mode prevLightRing |> Maybe.withDefault LightAmber
+            , waveTimer = Maybe.map .waveTimer prevLightRing |> Maybe.withDefault 0
+            , showTimer = Maybe.map .showTimer prevLightRing |> Maybe.withDefault 0
+            , wordProgress = Maybe.map .wordProgress prevLightRing |> Maybe.withDefault 0
+            }
     in
     { flippers = [ leftFlipper, rightFlipper ]
     , rails = rails
     , tunnels = tunnels
     , popBumpers = popBumpers
+    , rollovers = rollovers
+    , spinner = spinner
+    , lightRing = lightRing
     }
+
+
+rotateRollovers : Side -> List Rollover -> List Rollover
+rotateRollovers side rollovers =
+    case rollovers of
+        [ r1, r2, r3 ] ->
+            case side of
+                LeftSide ->
+                    [ { r1 | lit = r2.lit }
+                    , { r2 | lit = r3.lit }
+                    , { r3 | lit = r1.lit }
+                    ]
+
+                RightSide ->
+                    [ { r1 | lit = r3.lit }
+                    , { r2 | lit = r1.lit }
+                    , { r3 | lit = r2.lit }
+                    ]
+
+        _ ->
+            rollovers
 
 
 spawnParticles : Float -> Float -> Int -> Bool -> Int -> List Particle -> ( List Particle, Int )
@@ -809,11 +951,14 @@ stepPhysics dt model0 =
         afterTunnel =
             stepTunnelTravel dt initOutcome
 
+        afterSpinner =
+            stepSpinner dt afterTunnel
+
         sdt =
             dt / 4
 
         afterSubsteps =
-            afterTunnel
+            afterSpinner
                 |> runSubstep sdt
                 |> runSubstep sdt
                 |> runSubstep sdt
@@ -836,6 +981,7 @@ stepPhysics dt model0 =
                     { tg
                         | hitFlash = max 0 (tg.hitFlash - dt * 2.6)
                         , cooldown = max 0 (tg.cooldown - dt)
+                        , kick = max 0 (tg.kick - dt * 4.5)
                     }
                 )
                 mFinal.targets
@@ -854,6 +1000,34 @@ stepPhysics dt model0 =
             List.map
                 (\tn -> { tn | pulse = max 0 (tn.pulse - dt * 2.0) })
                 mFinal.tunnels
+
+        decayedRollovers =
+            List.map
+                (\rv ->
+                    { rv
+                        | pulse = max 0 (rv.pulse - dt * 2.4)
+                        , cooldown = max 0 (rv.cooldown - dt)
+                    }
+                )
+                mFinal.rollovers
+
+        sp0 =
+            mFinal.spinner
+
+        decayedSpinner =
+            { sp0
+                | pulse = max 0 (sp0.pulse - dt * 2.4)
+                , cooldown = max 0 (sp0.cooldown - dt)
+            }
+
+        lr0 =
+            mFinal.lightRing
+
+        decayedLightRing =
+            { lr0
+                | waveTimer = max 0 (lr0.waveTimer - dt)
+                , showTimer = max 0 (lr0.showTimer - dt)
+            }
 
         decayedParticles =
             List.filterMap
@@ -903,10 +1077,161 @@ stepPhysics dt model0 =
                 , mascotBumper = decayedMascot
                 , popBumpers = decayedPopBumpers
                 , tunnels = decayedTunnels
+                , rollovers = decayedRollovers
+                , spinner = decayedSpinner
+                , lightRing = decayedLightRing
                 , particles = decayedParticles
                 , floaters = decayedFloaters
             }
     }
+
+
+stepSpinner : Float -> StepOutcome -> StepOutcome
+stepSpinner dt outcome =
+    let
+        m =
+            outcome.model
+
+        sp =
+            m.spinner
+    in
+    if abs sp.spinVel < 0.01 then
+        outcome
+
+    else
+        let
+            nextAngle =
+                sp.angle + sp.spinVel * dt
+
+            nextVel =
+                if abs sp.spinVel < 0.4 then
+                    0
+
+                else
+                    sp.spinVel * max 0 (1 - 2.2 * dt)
+        in
+        if m.mode == Playing && sp.spinVel > 0.5 then
+            let
+                nextAccum =
+                    sp.spinAccum + abs sp.spinVel * dt
+            in
+            if nextAccum >= pi then
+                let
+                    ( nextParts, nextSeed ) =
+                        spawnParticles sp.x sp.y 3 True m.seed m.particles
+
+                    updatedSpinner =
+                        { sp
+                            | angle = nextAngle
+                            , spinVel = nextVel
+                            , spinAccum = nextAccum - pi
+                        }
+
+                    baseOutcome =
+                        { outcome
+                            | model =
+                                { m
+                                    | spinner = updatedSpinner
+                                    , particles = nextParts
+                                    , seed = nextSeed
+                                    , leds = pulseLed "10G" m.nowMs m.leds
+                                }
+                        }
+
+                    afterPts =
+                        awardPoints 15 sp.x (sp.y - 12) "SPINNER" Nothing baseOutcome
+                in
+                { afterPts | sfxEvents = afterPts.sfxEvents ++ [ ( "spinner", afterPts.model.combo ) ] }
+
+            else
+                { outcome
+                    | model =
+                        { m
+                            | spinner =
+                                { sp
+                                    | angle = nextAngle
+                                    , spinVel = nextVel
+                                    , spinAccum = nextAccum
+                                }
+                        }
+                }
+
+        else
+            { outcome
+                | model =
+                    { m
+                        | spinner =
+                            { sp
+                                | angle = nextAngle
+                                , spinVel = nextVel
+                                , spinAccum = 0
+                            }
+                    }
+            }
+
+
+advanceLightRing : Int -> StepOutcome -> StepOutcome
+advanceLightRing delta outcome =
+    let
+        m =
+            outcome.model
+
+        lr =
+            m.lightRing
+
+        nextLit =
+            lr.litCount + delta
+    in
+    if nextLit >= 8 then
+        let
+            nextCombo =
+                if m.nowMs - m.lastHitMs < 1400 then
+                    min 5 (m.combo + 1)
+
+                else
+                    1
+
+            ( nextParts, nextSeed ) =
+                spawnParticles lr.x lr.y 22 True m.seed m.particles
+
+            nextRing =
+                { lr
+                    | litCount = 0
+                    , rank = lr.rank + 1
+                    , mode = nextBoardLightMode lr.mode
+                    , showTimer = 2.6
+                    , waveTimer = 1.0
+                }
+
+            updatedOutcome =
+                { outcome
+                    | model =
+                        { m
+                            | lightRing = nextRing
+                            , particles = nextParts
+                            , seed = nextSeed
+                            , leds = pulseAllLeds m.nowMs m.leds
+                        }
+                }
+
+            afterPoints =
+                awardPoints
+                    250
+                    lr.x
+                    (lr.y - lr.r)
+                    "LIGHT SHOW"
+                    (Just ("LIGHT SHOW +" ++ String.fromInt (250 * nextCombo)))
+                    updatedOutcome
+        in
+        { afterPoints | sfxEvents = afterPoints.sfxEvents ++ [ ( "lightshow", afterPoints.model.combo ) ] }
+
+    else
+        { outcome
+            | model =
+                { m
+                    | lightRing = { lr | litCount = nextLit }
+                }
+        }
 
 
 stepTunnelTravel : Float -> StepOutcome -> StepOutcome
@@ -1135,6 +1460,8 @@ runSubstep sdt outcome =
                             |> collidePopBumpers
                             |> collideMascot
                             |> collideTunnels
+                            |> collideRollovers
+                            |> collideSpinner
                             |> collideTargets
                             |> capSpeedAndCheckDrain
 
@@ -1683,6 +2010,239 @@ collideTunnels outcome =
                 scan 0 m.tunnels
 
 
+collideRollovers : StepOutcome -> StepOutcome
+collideRollovers outcome =
+    let
+        m =
+            outcome.model
+    in
+    if m.ballState /= InPlay then
+        outcome
+
+    else
+        case m.ball of
+            Nothing ->
+                outcome
+
+            Just b ->
+                if not b.exitedLane then
+                    outcome
+
+                else
+                    let
+                        scan rest acc =
+                            case rest of
+                                [] ->
+                                    outcome
+
+                                rv :: tailRollovers ->
+                                    if rv.cooldown > 0 then
+                                        scan tailRollovers (rv :: acc)
+
+                                    else
+                                        let
+                                            dist =
+                                                hypot (b.x - rv.x) (b.y - rv.y)
+                                        in
+                                        if dist < b.r + rv.r then
+                                            let
+                                                hitRv =
+                                                    { rv | cooldown = 0.45, pulse = 1.0, lit = True }
+
+                                                nextRolloversRaw =
+                                                    List.reverse acc ++ (hitRv :: tailRollovers)
+
+                                                allLit =
+                                                    not (List.isEmpty nextRolloversRaw)
+                                                        && List.all .lit nextRolloversRaw
+
+                                                finalRollovers =
+                                                    if allLit then
+                                                        List.map (\r -> { r | lit = False, pulse = 1.0 }) nextRolloversRaw
+
+                                                    else
+                                                        nextRolloversRaw
+
+                                                lr =
+                                                    m.lightRing
+
+                                                nextMode =
+                                                    if lr.mode == rv.mode then
+                                                        nextBoardLightMode lr.mode
+
+                                                    else
+                                                        rv.mode
+
+                                                nextRing =
+                                                    { lr
+                                                        | mode = nextMode
+                                                        , waveTimer =
+                                                            if allLit then
+                                                                1.0
+
+                                                            else
+                                                                0.85
+                                                    }
+
+                                                ( nextParts, nextSeed ) =
+                                                    spawnParticles rv.x rv.y 8 True m.seed m.particles
+
+                                                baseOutcome =
+                                                    { outcome
+                                                        | model =
+                                                            { m
+                                                                | rollovers = finalRollovers
+                                                                , lightRing = nextRing
+                                                                , particles = nextParts
+                                                                , seed = nextSeed
+                                                                , leds = pulseLed "PORT" m.nowMs m.leds
+                                                            }
+                                                    }
+
+                                                afterRolloverPts =
+                                                    awardPoints 35 rv.x (rv.y - rv.r) ("LANE " ++ rv.label) Nothing baseOutcome
+
+                                                withRolloverSfx =
+                                                    { afterRolloverPts
+                                                        | sfxEvents = afterRolloverPts.sfxEvents ++ [ ( "rollover", afterRolloverPts.model.combo ) ]
+                                                    }
+                                            in
+                                            if allLit then
+                                                let
+                                                    mAfter =
+                                                        withRolloverSfx.model
+
+                                                    nextCombo2 =
+                                                        if mAfter.nowMs - mAfter.lastHitMs < 1400 then
+                                                            min 5 (mAfter.combo + 1)
+
+                                                        else
+                                                            1
+
+                                                    afterBonus =
+                                                        awardPoints
+                                                            100
+                                                            rv.x
+                                                            (rv.y - rv.r - 14)
+                                                            "RGB BONUS"
+                                                            (Just ("RGB +" ++ String.fromInt (100 * nextCombo2)))
+                                                            withRolloverSfx
+
+                                                    withShiftSfx =
+                                                        { afterBonus
+                                                            | sfxEvents = afterBonus.sfxEvents ++ [ ( "lightshift", afterBonus.model.combo ) ]
+                                                        }
+                                                in
+                                                advanceLightRing 2 withShiftSfx
+
+                                            else
+                                                withRolloverSfx
+
+                                        else
+                                            scan tailRollovers (rv :: acc)
+                    in
+                    scan m.rollovers []
+
+
+collideSpinner : StepOutcome -> StepOutcome
+collideSpinner outcome =
+    let
+        m =
+            outcome.model
+    in
+    if m.ballState /= InPlay then
+        outcome
+
+    else
+        case m.ball of
+            Nothing ->
+                outcome
+
+            Just b ->
+                let
+                    sp =
+                        m.spinner
+                in
+                if
+                    not b.exitedLane
+                        || sp.cooldown
+                        > 0
+                        || abs (b.x - sp.x)
+                        >= sp.halfW
+                        + b.r
+                        || abs (b.y - sp.y)
+                        >= b.r
+                        + 7
+                then
+                    outcome
+
+                else
+                    let
+                        speed =
+                            hypot b.vx b.vy
+
+                        nextSpinVel =
+                            clampFloat 14 34 (speed * 0.045)
+
+                        nextSpinner =
+                            { sp
+                                | cooldown = 0.35
+                                , pulse = 1.0
+                                , spinVel = nextSpinVel
+                            }
+
+                        lr =
+                            m.lightRing
+
+                        nextRing =
+                            { lr
+                                | mode = nextBoardLightMode lr.mode
+                                , waveTimer = 1.0
+                            }
+
+                        nextCombo =
+                            if m.nowMs - m.lastHitMs < 1400 then
+                                min 5 (m.combo + 1)
+
+                            else
+                                1
+
+                        ( nextParts, nextSeed ) =
+                            spawnParticles sp.x sp.y 10 True m.seed m.particles
+
+                        baseOutcome =
+                            { outcome
+                                | model =
+                                    { m
+                                        | spinner = nextSpinner
+                                        , lightRing = nextRing
+                                        , particles = nextParts
+                                        , seed = nextSeed
+                                        , leds = pulseLed "10G" m.nowMs m.leds
+                                    }
+                            }
+
+                        afterPts =
+                            awardPoints
+                                40
+                                sp.x
+                                (sp.y - 14)
+                                "PRISM"
+                                (Just ("PRISM +" ++ String.fromInt (40 * nextCombo)))
+                                baseOutcome
+
+                        withSfx =
+                            { afterPts
+                                | sfxEvents =
+                                    afterPts.sfxEvents
+                                        ++ [ ( "spinner", afterPts.model.combo )
+                                           , ( "lightshift", afterPts.model.combo )
+                                           ]
+                            }
+                    in
+                    advanceLightRing 1 withSfx
+
+
 collideTargets : StepOutcome -> StepOutcome
 collideTargets outcome =
     let
@@ -1801,8 +2361,17 @@ collideTargets outcome =
                                                 else
                                                     ( b.vx, b.vy, m.seed )
 
+                                            wasLit =
+                                                tg.lit
+
                                             hitTarget =
-                                                { tg | hitFlash = 1, cooldown = 0.14 }
+                                                { tg
+                                                    | hitFlash = 1
+                                                    , cooldown = 0.14
+                                                    , lit = True
+                                                    , hitCount = tg.hitCount + 1
+                                                    , kick = 1.0
+                                                }
 
                                             newTargets =
                                                 List.reverse acc ++ (hitTarget :: tailTargets)
@@ -1810,12 +2379,38 @@ collideTargets outcome =
                                             ( nextParts, seed2 ) =
                                                 spawnParticles cx cy 6 False seed1 m.particles
 
+                                            lr =
+                                                m.lightRing
+
+                                            ( nextRing, shouldAdvanceRing ) =
+                                                if not wasLit then
+                                                    let
+                                                        nextProg =
+                                                            lr.wordProgress + 1
+                                                    in
+                                                    if nextProg >= 4 then
+                                                        ( { lr | wordProgress = 0 }, True )
+
+                                                    else
+                                                        ( { lr | wordProgress = nextProg }, False )
+
+                                                else
+                                                    ( lr, False )
+
+                                            basePts =
+                                                if not wasLit then
+                                                    15
+
+                                                else
+                                                    10
+
                                             nextOutcome =
                                                 { outcome
                                                     | model =
                                                         { m
                                                             | ball = Just { b | x = hit.bx, y = hit.by, vx = vxFinal, vy = vyFinal }
                                                             , targets = newTargets
+                                                            , lightRing = nextRing
                                                             , particles = nextParts
                                                             , seed = seed2
                                                             , leds = pulseLed "PORT" m.nowMs m.leds
@@ -1823,9 +2418,16 @@ collideTargets outcome =
                                                 }
 
                                             afterPoints =
-                                                awardPoints 10 cx cy tg.word Nothing nextOutcome
+                                                awardPoints basePts cx cy tg.word Nothing nextOutcome
+
+                                            withWordSfx =
+                                                { afterPoints | sfxEvents = afterPoints.sfxEvents ++ [ ( "word", afterPoints.model.combo ) ] }
                                         in
-                                        { afterPoints | sfxEvents = afterPoints.sfxEvents ++ [ ( "word", afterPoints.model.combo ) ] }
+                                        if shouldAdvanceRing then
+                                            advanceLightRing 1 withWordSfx
+
+                                        else
+                                            withWordSfx
 
                                     else
                                         scan tailTargets (tg :: acc)

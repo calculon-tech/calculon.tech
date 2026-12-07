@@ -132,6 +132,33 @@ export function createPinballAudio() {
       tone("triangle", 293.66, 293.66, 0.16, 0.18, 0.0);
       tone("triangle", 440.0, 440.0, 0.18, 0.18, 0.07);
       tone("sine", 587.33, 880.0, 0.24, 0.20, 0.14);
+    } else if (kind === "rollover") {
+      // Crisp bright arcade chime scaling with combo
+      const f = D_MINOR_PENT[idx];
+      tone("sine", f * 1.5, f * 1.52, 0.12, 0.20);
+      tone("triangle", f * 3, f * 3.04, 0.09, 0.10, 0.015, 3600);
+    } else if (kind === "spinner") {
+      // Snappy electronic whir/tick
+      const f = 520 + idx * 95;
+      tone("triangle", f, f * 1.45, 0.045, 0.16, 0, 2800);
+    } else if (kind === "lightshift") {
+      // Shimmering upward 3-note space sweep
+      const notes = [440.0, 587.33, 880.0];
+      for (let i = 0; i < notes.length; i++) {
+        tone("triangle", notes[i], notes[i] * 1.06, 0.16, 0.14, i * 0.05, 3000);
+        tone("sine", notes[i] * 2, notes[i] * 2.02, 0.13, 0.08, i * 0.05 + 0.01);
+      }
+    } else if (kind === "lightshow") {
+      // Celebratory Space Cadet-style rising arpeggio fanfare
+      const fanfare = [587.33, 698.46, 880.0, 1046.5, 1174.66, 1396.91, 1760.0];
+      for (let i = 0; i < fanfare.length; i++) {
+        const f = fanfare[i];
+        tone("sawtooth", f, f * 1.01, 0.22, 0.13, i * 0.048, 3600);
+        tone("triangle", f * 0.5, f * 0.5, 0.24, 0.14, i * 0.048);
+        if (i === fanfare.length - 1) {
+          tone("sine", f, f * 1.005, 0.42, 0.18, i * 0.048 + 0.02);
+        }
+      }
     }
   }
 

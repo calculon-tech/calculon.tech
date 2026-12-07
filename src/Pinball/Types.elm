@@ -1,6 +1,7 @@
 module Pinball.Types exposing
     ( Ball
     , BallState(..)
+    , BoardLightMode(..)
     , BoardRow
     , BoardStatus
     , Flipper
@@ -9,6 +10,7 @@ module Pinball.Types exposing
     , LeaderboardPayload
     , Led
     , LedTone(..)
+    , LightRing
     , MascotBumper
     , Mode(..)
     , Model
@@ -19,11 +21,14 @@ module Pinball.Types exposing
     , Point
     , PopBumper
     , Rail
+    , Rollover
     , SavedGame
     , ScanPayload
     , Side(..)
+    , Spinner
     , Target
     , Tunnel
+    , boardLightModeName
     , clampFloat
     , decodeLeaderboardPayload
     , decodeScanPayload
@@ -33,6 +38,7 @@ module Pinball.Types exposing
     , highScoreKey
     , lerp
     , minDesktopWidth
+    , nextBoardLightMode
     , nextRand
     , plungerLaneWidth
     , shrinkScale
@@ -123,6 +129,52 @@ type LedTone
     | LedGold
 
 
+type BoardLightMode
+    = LightAmber
+    | LightCyan
+    | LightEmerald
+    | LightMagenta
+    | LightHyper
+
+
+boardLightModeName : BoardLightMode -> String
+boardLightModeName mode =
+    case mode of
+        LightAmber ->
+            "amber"
+
+        LightCyan ->
+            "cyan"
+
+        LightEmerald ->
+            "emerald"
+
+        LightMagenta ->
+            "magenta"
+
+        LightHyper ->
+            "hyper"
+
+
+nextBoardLightMode : BoardLightMode -> BoardLightMode
+nextBoardLightMode mode =
+    case mode of
+        LightAmber ->
+            LightCyan
+
+        LightCyan ->
+            LightEmerald
+
+        LightEmerald ->
+            LightMagenta
+
+        LightMagenta ->
+            LightHyper
+
+        LightHyper ->
+            LightAmber
+
+
 type alias Point =
     { x : Float
     , y : Float
@@ -181,6 +233,46 @@ type alias Target =
     , word : String
     , hitFlash : Float
     , cooldown : Float
+    , lit : Bool
+    , hitCount : Int
+    , kick : Float
+    }
+
+
+type alias Rollover =
+    { x : Float
+    , y : Float
+    , r : Float
+    , label : String
+    , lit : Bool
+    , pulse : Float
+    , cooldown : Float
+    , mode : BoardLightMode
+    }
+
+
+type alias Spinner =
+    { x : Float
+    , y : Float
+    , halfW : Float
+    , angle : Float
+    , spinVel : Float
+    , spinAccum : Float
+    , pulse : Float
+    , cooldown : Float
+    }
+
+
+type alias LightRing =
+    { x : Float
+    , y : Float
+    , r : Float
+    , litCount : Int
+    , rank : Int
+    , mode : BoardLightMode
+    , waveTimer : Float
+    , showTimer : Float
+    , wordProgress : Int
     }
 
 
@@ -316,6 +408,9 @@ type alias Model =
     , mascotGuards : List Rail
     , tunnels : List Tunnel
     , popBumpers : List PopBumper
+    , rollovers : List Rollover
+    , spinner : Spinner
+    , lightRing : LightRing
     , targets : List Target
     , mascotBumper : Maybe MascotBumper
     , ball : Maybe Ball
@@ -455,6 +550,9 @@ decodeTarget =
             , word = word
             , hitFlash = 0
             , cooldown = 0
+            , lit = False
+            , hitCount = 0
+            , kick = 0
             }
         )
         (Decode.field "x" Decode.float)

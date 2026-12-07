@@ -13,6 +13,7 @@ module Pinball exposing
 import Browser.Events
 import Html exposing (Html)
 import Json.Decode as Decode exposing (Decoder)
+import Json.Encode as Encode
 import Pinball.Leaderboard
     exposing
         ( fetchLeaderboardCmd
@@ -29,6 +30,7 @@ import Pinball.Physics
         , firePlunger
         , loadBallOnPlunger
         , plungerDividerX
+        , rotateRollovers
         , stepPhysics
         )
 import Pinball.Presence
@@ -42,10 +44,12 @@ import Pinball.Types
     exposing
         ( Ball
         , BallState(..)
+        , BoardLightMode(..)
         , Mode(..)
         , Msg(..)
         , SavedGame
         , Side(..)
+        , boardLightModeName
         , clampFloat
         , decodeScanPayload
         , encodeSavedGame
@@ -59,6 +63,7 @@ import Ports
     exposing
         ( pinballTargetsScanned
         , sendBlurCmd
+        , sendIntent
         , sendPinballAudioStateCmd
         , sendPinballClearSaveCmd
         , sendPinballDomStateCmd
@@ -110,7 +115,7 @@ init reducedMotion siteOrigin flags =
             computePlayfield w h isDesktop False
 
         geom =
-            buildGeometry pf isDesktop 0 []
+            buildGeometry pf isDesktop 0 [] [] Nothing Nothing
 
         apiUrl =
             scoresApiUrl siteOrigin
@@ -147,6 +152,9 @@ init reducedMotion siteOrigin flags =
             , mascotGuards = []
             , tunnels = geom.tunnels
             , popBumpers = geom.popBumpers
+            , rollovers = geom.rollovers
+            , spinner = geom.spinner
+            , lightRing = geom.lightRing
             , targets = []
             , mascotBumper = Nothing
             , ball = Nothing
@@ -210,7 +218,14 @@ recomputeLayout w h model =
             computePlayfield w h isDesktop playing
 
         geom =
-            buildGeometry pf isDesktop model.deploy model.flippers
+            buildGeometry
+                pf
+                isDesktop
+                model.deploy
+                model.flippers
+                model.rollovers
+                (Just model.spinner)
+                (Just model.lightRing)
     in
     { model
         | enabled = enabled
@@ -220,7 +235,83 @@ recomputeLayout w h model =
         , rails = geom.rails
         , tunnels = geom.tunnels
         , popBumpers = geom.popBumpers
+        , rollovers = geom.rollovers
+        , spinner = geom.spinner
+        , lightRing = geom.lightRing
     }
+
+
+sendPinballBallPosCmd : Bool -> Float -> Float -> Cmd msg
+sendPinballBallPosCmd active x y =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballBallPos" )
+            , ( "active", Encode.bool active )
+            , ( "x", Encode.float x )
+            , ( "y", Encode.float y )
+            ]
+        )
+
+
+sendPinballBoardLightCmd : BoardLightMode -> Bool -> Cmd msg
+sendPinballBoardLightCmd lightMode isShow =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballBoardLight" )
+            , ( "mode", Encode.string (boardLightModeName lightMode) )
+            , ( "show", Encode.bool isShow )
+            ]
+        )
+
+
+ballPosCmd : Model -> Cmd Msg
+ballPosCmd model =
+    if model.mode /= Playing then
+        Cmd.none
+
+    else
+        case model.ball of
+            Nothing ->
+                sendPinballBallPosCmd False 0 0
+
+            Just ball ->
+                case model.ballState of
+                    InTunnel info ->
+                        case model.tunnels of
+                            t0 :: t1 :: _ ->
+                                let
+                                    ( entryT, exitT ) =
+                                        if info.exitIdx == 0 then
+                                            ( t1, t0 )
+
+                                        else
+                                            ( t0, t1 )
+
+                                    t =
+                                        clampFloat 0 1 (1 - info.timer / 0.55)
+
+                                    u =
+                                        1 - t
+
+                                    midX =
+                                        (t0.x + t1.x) / 2
+
+                                    midY =
+                                        max t0.y t1.y + 28
+
+                                    bx =
+                                        u * u * entryT.x + 2 * u * t * midX + t * t * exitT.x
+
+                                    by =
+                                        u * u * entryT.y + 2 * u * t * midY + t * t * exitT.y
+                                in
+                                sendPinballBallPosCmd True bx by
+
+                            _ ->
+                                sendPinballBallPosCmd True ball.x ball.y
+
+                    _ ->
+                        sendPinballBallPosCmd True ball.x ball.y
 
 
 scanCmdFor : Model -> Cmd Msg
@@ -339,6 +430,28 @@ startGame model =
                 else
                     0.38
 
+            resetRollovers =
+                List.map (\rv -> { rv | lit = False, pulse = 0, cooldown = 0 }) model.rollovers
+
+            sp0 =
+                model.spinner
+
+            resetSpinner =
+                { sp0 | spinVel = 0, spinAccum = 0, pulse = 0, cooldown = 0 }
+
+            lr0 =
+                model.lightRing
+
+            resetLightRing =
+                { lr0
+                    | litCount = 0
+                    , rank = 1
+                    , mode = LightAmber
+                    , waveTimer = 0
+                    , showTimer = 0
+                    , wordProgress = 0
+                }
+
             started =
                 { model
                     | mode = Playing
@@ -353,6 +466,9 @@ startGame model =
                     , playSeconds = 0
                     , particles = []
                     , floaters = []
+                    , rollovers = resetRollovers
+                    , spinner = resetSpinner
+                    , lightRing = resetLightRing
                     , leftPressed = False
                     , rightPressed = False
                     , leftPointers = Set.empty
@@ -369,6 +485,7 @@ startGame model =
         , Cmd.batch
             [ sendPinballClearSaveCmd
             , sendPinballDomStateCmd True True
+            , sendPinballBoardLightCmd started.lightRing.mode False
             , sendPinballAudioStateCmd model.soundEnabled True
             , sfxCmd model.soundEnabled "start" 1
             , sendBlurCmd
@@ -404,6 +521,7 @@ pauseGame model =
         ( paused
         , Cmd.batch
             [ sendPinballDomStateCmd True False
+            , sendPinballBallPosCmd False 0 0
             , sendPinballAudioStateCmd model.soundEnabled False
             , sendPinballSaveGameCmd (encodeSavedGame saved)
             , sendPresence model.presenceUrl model.sessionId False
@@ -500,6 +618,7 @@ resumeGame model =
                 ( resumed
                 , Cmd.batch
                     [ sendPinballDomStateCmd True True
+                    , sendPinballBoardLightCmd resumed.lightRing.mode (resumed.lightRing.showTimer > 0)
                     , sendPinballAudioStateCmd model.soundEnabled True
                     , sfxCmd model.soundEnabled "start" 1
                     , sendBlurCmd
@@ -535,6 +654,7 @@ exitGame model =
     ( exited
     , Cmd.batch
         [ sendPinballDomStateCmd False False
+        , sendPinballBallPosCmd False 0 0
         , sendPinballAudioStateCmd model.soundEnabled False
         , sendPresence model.presenceUrl model.sessionId False
         ]
@@ -584,6 +704,7 @@ showGameOver model =
         [ highSaveCmd
         , sendPinballClearSaveCmd
         , sendPinballDomStateCmd True False
+        , sendPinballBallPosCmd False 0 0
         , sendPinballAudioStateCmd model.soundEnabled False
         , sfxCmd model.soundEnabled "gameover" 1
         , sendPresence model.presenceUrl model.sessionId False
@@ -752,6 +873,24 @@ update msg model =
 
                         else
                             []
+
+                    lightChanged =
+                        m1.lightRing.mode
+                            /= outcome.model.lightRing.mode
+                            || (m1.lightRing.showTimer > 0)
+                            /= (outcome.model.lightRing.showTimer > 0)
+
+                    boardLightCmd =
+                        if lightChanged then
+                            sendPinballBoardLightCmd
+                                outcome.model.lightRing.mode
+                                (outcome.model.lightRing.showTimer > 0)
+
+                        else
+                            Cmd.none
+
+                    posCmd =
+                        ballPosCmd outcome.model
                 in
                 if outcome.gameOver then
                     let
@@ -759,12 +898,12 @@ update msg model =
                             showGameOver outcome.model
                     in
                     ( overModel
-                    , Cmd.batch (launchScanCmd :: highCmd :: winkCmd :: nudgeCmd :: overCmd :: sfxCmds)
+                    , Cmd.batch (launchScanCmd :: highCmd :: winkCmd :: nudgeCmd :: boardLightCmd :: overCmd :: sfxCmds)
                     )
 
                 else
                     ( outcome.model
-                    , Cmd.batch (launchScanCmd :: highCmd :: winkCmd :: nudgeCmd :: sfxCmds)
+                    , Cmd.batch (launchScanCmd :: highCmd :: winkCmd :: nudgeCmd :: boardLightCmd :: posCmd :: sfxCmds)
                     )
 
         TargetsScanned val ->
@@ -853,6 +992,12 @@ update msg model =
                     LeftSide ->
                         ( { model
                             | leftPressed = True
+                            , rollovers =
+                                if not model.leftPressed then
+                                    rotateRollovers LeftSide model.rollovers
+
+                                else
+                                    model.rollovers
                             , leds = pulseLed "ACT" model.nowMs model.leds
                           }
                         , flipperSoundCmd model model.leftPressed
@@ -861,6 +1006,12 @@ update msg model =
                     RightSide ->
                         ( { model
                             | rightPressed = True
+                            , rollovers =
+                                if not model.rightPressed then
+                                    rotateRollovers RightSide model.rollovers
+
+                                else
+                                    model.rollovers
                             , leds = pulseLed "ACT" model.nowMs model.leds
                           }
                         , flipperSoundCmd model model.rightPressed
@@ -888,6 +1039,12 @@ update msg model =
                     ( { model
                         | leftPointers = Set.insert pid model.leftPointers
                         , leftPressed = True
+                        , rollovers =
+                            if model.mode == Playing && not model.leftPressed then
+                                rotateRollovers LeftSide model.rollovers
+
+                            else
+                                model.rollovers
                       }
                     , flipperSoundCmd model model.leftPressed
                     )
@@ -896,6 +1053,12 @@ update msg model =
                     ( { model
                         | rightPointers = Set.insert pid model.rightPointers
                         , rightPressed = True
+                        , rollovers =
+                            if model.mode == Playing && not model.rightPressed then
+                                rotateRollovers RightSide model.rollovers
+
+                            else
+                                model.rollovers
                       }
                     , flipperSoundCmd model model.rightPressed
                     )
@@ -973,6 +1136,12 @@ update msg model =
                 else if code == "ArrowLeft" || code == "ShiftLeft" || lower == "a" || lower == "z" then
                     ( { model
                         | leftPressed = True
+                        , rollovers =
+                            if not model.leftPressed then
+                                rotateRollovers LeftSide model.rollovers
+
+                            else
+                                model.rollovers
                         , leds =
                             if not model.leftPressed then
                                 pulseLed "ACT" model.nowMs model.leds
@@ -986,6 +1155,12 @@ update msg model =
                 else if code == "ArrowRight" || code == "ShiftRight" || lower == "d" || lower == "/" then
                     ( { model
                         | rightPressed = True
+                        , rollovers =
+                            if not model.rightPressed then
+                                rotateRollovers RightSide model.rollovers
+
+                            else
+                                model.rollovers
                         , leds =
                             if not model.rightPressed then
                                 pulseLed "ACT" model.nowMs model.leds
