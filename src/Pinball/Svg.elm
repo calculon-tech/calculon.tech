@@ -7,8 +7,10 @@ import Pinball.Types
     exposing
         ( Ball
         , BallState(..)
+        , BoardLightMode(..)
         , Flipper
         , Floater
+        , LightRing
         , MascotBumper
         , Mode(..)
         , Model
@@ -16,14 +18,16 @@ import Pinball.Types
         , Playfield
         , PopBumper
         , Rail
+        , Rollover
         , Side(..)
+        , Spinner
         , Target
         , Tunnel
         , clampFloat
         , easeOutCubic
         , plungerLaneWidth
         )
-import Svg exposing (Svg, circle, defs, g, line, path, polyline, radialGradient, rect, stop, svg, text_)
+import Svg exposing (Svg, circle, defs, g, line, path, polygon, polyline, radialGradient, rect, stop, svg, text_)
 import Svg.Attributes as SA
 
 
@@ -77,6 +81,54 @@ colLampGlow =
     "var(--lamp-glow, rgba(230, 149, 0, 0.45))"
 
 
+type alias LightPalette =
+    { primary : String
+    , bright : String
+    , soft : String
+    }
+
+
+lightPalette : BoardLightMode -> Float -> LightPalette
+lightPalette mode nowMs =
+    case mode of
+        LightAmber ->
+            { primary = "#e69500"
+            , bright = "#ffd84a"
+            , soft = "rgba(230, 149, 0, 0.24)"
+            }
+
+        LightCyan ->
+            { primary = "#00b8d9"
+            , bright = "#7ff5ff"
+            , soft = "rgba(0, 184, 217, 0.24)"
+            }
+
+        LightEmerald ->
+            { primary = "#18c97a"
+            , bright = "#7affbe"
+            , soft = "rgba(24, 201, 122, 0.24)"
+            }
+
+        LightMagenta ->
+            { primary = "#e040c8"
+            , bright = "#ff9cf0"
+            , soft = "rgba(224, 64, 200, 0.24)"
+            }
+
+        LightHyper ->
+            let
+                hue =
+                    modBy 360 (round (nowMs * 0.16))
+
+                hStr =
+                    String.fromInt hue
+            in
+            { primary = "hsl(" ++ hStr ++ ", 92%, 56%)"
+            , bright = "hsl(" ++ hStr ++ ", 100%, 76%)"
+            , soft = "hsla(" ++ hStr ++ ", 92%, 56%, 0.28)"
+            }
+
+
 ff : Float -> String
 ff v =
     String.fromFloat (toFloat (round (v * 100)) / 100)
@@ -97,6 +149,9 @@ viewCanvas model =
         deployAlpha =
             easeOutCubic model.deploy
 
+        palette =
+            lightPalette model.lightRing.mode model.nowMs
+
         inTunnel =
             case model.ballState of
                 InTunnel _ ->
@@ -116,19 +171,39 @@ viewCanvas model =
         ]
         [ viewDefs
         , viewCabinetAndRails model.isDesktop pf model.rails model.mascotGuards deployAlpha
+        , if deployAlpha > 0.05 then
+            viewCabinetRimLights model.isDesktop pf model.lightRing palette model.nowMs deployAlpha
+
+          else
+            g [] []
         , viewPlungerLane model deployAlpha
+        , if deployAlpha > 0.05 then
+            viewLightRing model.lightRing palette model.nowMs deployAlpha
+
+          else
+            g [] []
+        , if deployAlpha > 0.05 then
+            viewRollovers model.rollovers model.nowMs deployAlpha
+
+          else
+            g [] []
+        , if deployAlpha > 0.05 then
+            viewSpinner model.spinner palette deployAlpha
+
+          else
+            g [] []
         , if deployAlpha > 0.05 then
             viewTunnels model.tunnels model.ballState deployAlpha
 
           else
             g [] []
         , if deployAlpha > 0.05 then
-            viewPopBumpers model.popBumpers deployAlpha
+            viewPopBumpers model.popBumpers palette deployAlpha
 
           else
             g [] []
-        , if model.mode == Playing then
-            viewHitHighlights model.targets model.mascotBumper
+        , if deployAlpha > 0.05 then
+            viewWordTargets model.targets model.mascotBumper palette deployAlpha
 
           else
             g [] []
@@ -274,6 +349,580 @@ viewCabinetAndRails isDesktop pf rails mascotGuards deployAlpha =
                     []
                 :: (railNodes ++ guardNodes)
             )
+
+
+viewCabinetRimLights : Bool -> Playfield -> LightRing -> LightPalette -> Float -> Float -> Svg msg
+viewCabinetRimLights isDesktop pf lr palette nowMs deployAlpha =
+    let
+        corner =
+            if isDesktop then
+                62
+
+            else
+                42
+
+        sideCount =
+            if isDesktop then
+                7
+
+            else
+                5
+
+        topCount =
+            if isDesktop then
+                6
+
+            else
+                4
+
+        sideTopY =
+            pf.tableTop + corner + 18
+
+        sideBotY =
+            pf.tableBottom - 76
+
+        leftPts =
+            List.range 0 (sideCount - 1)
+                |> List.map
+                    (\i ->
+                        let
+                            t =
+                                toFloat i / toFloat (max 1 (sideCount - 1))
+                        in
+                        ( pf.tableLeft + 4, sideBotY - (sideBotY - sideTopY) * t )
+                    )
+
+        topLeftX =
+            pf.tableLeft + corner + 14
+
+        topRightX =
+            pf.tableRight - corner - 14
+
+        topPts =
+            List.range 0 (topCount - 1)
+                |> List.map
+                    (\i ->
+                        let
+                            t =
+                                toFloat i / toFloat (max 1 (topCount - 1))
+                        in
+                        ( topLeftX + (topRightX - topLeftX) * t, pf.tableTop + 4 )
+                    )
+
+        rightPts =
+            List.range 0 (sideCount - 1)
+                |> List.map
+                    (\i ->
+                        let
+                            t =
+                                toFloat i / toFloat (max 1 (sideCount - 1))
+                        in
+                        ( pf.tableRight - 4, sideTopY + (sideBotY - sideTopY) * t )
+                    )
+
+        allPts =
+            leftPts ++ topPts ++ rightPts
+
+        isShow =
+            lr.showTimer > 0
+
+        isWave =
+            lr.waveTimer > 0
+
+        speed =
+            if isShow then
+                0.014
+
+            else if isWave then
+                0.009
+
+            else
+                0.0042
+
+        phase =
+            nowMs * speed
+
+        renderLed idx ( lx, ly ) =
+            let
+                wave =
+                    0.5 + 0.5 * sin (phase - toFloat idx * 0.62)
+
+                litStrength =
+                    if isShow then
+                        0.45 + wave * 0.55
+
+                    else if isWave then
+                        0.32 + wave * 0.68
+
+                    else
+                        0.18 + wave * 0.62
+
+                ledCol =
+                    if isShow then
+                        let
+                            hue =
+                                modBy 360 (round (nowMs * 0.25) + idx * 24)
+                        in
+                        "hsl(" ++ String.fromInt hue ++ ", 96%, 68%)"
+
+                    else if wave > 0.68 then
+                        palette.bright
+
+                    else
+                        palette.primary
+            in
+            g []
+                [ if wave > 0.55 || isShow then
+                    circle
+                        [ SA.cx (ff lx)
+                        , SA.cy (ff ly)
+                        , SA.r (ff (3.6 + wave * 2.2))
+                        , SA.fill ledCol
+                        , SA.opacity (ff (deployAlpha * litStrength * 0.32))
+                        ]
+                        []
+
+                  else
+                    g [] []
+                , circle
+                    [ SA.cx (ff lx)
+                    , SA.cy (ff ly)
+                    , SA.r "2.4"
+                    , SA.fill ledCol
+                    , SA.stroke colInk
+                    , SA.strokeWidth "0.7"
+                    , SA.opacity (ff (deployAlpha * (0.35 + litStrength * 0.65)))
+                    ]
+                    []
+                ]
+    in
+    g [] (List.indexedMap renderLed allPts)
+
+
+viewLightRing : LightRing -> LightPalette -> Float -> Float -> Svg msg
+viewLightRing lr palette nowMs deployAlpha =
+    let
+        isShow =
+            lr.showTimer > 0
+
+        innerR =
+            lr.r * 0.58
+
+        outerR =
+            lr.r * 0.94
+
+        wedgeHalfAng =
+            pi / 11
+
+        strobeIdx =
+            modBy 8 (floor (nowMs / 75))
+
+        rankLabel =
+            if lr.rank >= 4 then
+                "HYPER"
+
+            else
+                "SYS " ++ String.fromInt (max 1 lr.rank)
+
+        renderLamp i =
+            let
+                ang =
+                    -pi / 2 + toFloat i * (pi / 4)
+
+                a0 =
+                    ang - wedgeHalfAng
+
+                a1 =
+                    ang + wedgeHalfAng
+
+                p1x =
+                    lr.x + cos a0 * innerR
+
+                p1y =
+                    lr.y + sin a0 * innerR
+
+                p2x =
+                    lr.x + cos a0 * outerR
+
+                p2y =
+                    lr.y + sin a0 * outerR
+
+                p3x =
+                    lr.x + cos ang * (outerR + 3.5)
+
+                p3y =
+                    lr.y + sin ang * (outerR + 3.5)
+
+                p4x =
+                    lr.x + cos a1 * outerR
+
+                p4y =
+                    lr.y + sin a1 * outerR
+
+                p5x =
+                    lr.x + cos a1 * innerR
+
+                p5y =
+                    lr.y + sin a1 * innerR
+
+                pts =
+                    [ ( p1x, p1y ), ( p2x, p2y ), ( p3x, p3y ), ( p4x, p4y ), ( p5x, p5y ) ]
+                        |> List.map (\( px, py ) -> ff px ++ "," ++ ff py)
+                        |> String.join " "
+
+                isLit =
+                    if isShow then
+                        modBy 2 (i + strobeIdx) == 0 || i == strobeIdx
+
+                    else
+                        i < lr.litCount
+
+                lampCol =
+                    if isShow then
+                        let
+                            hue =
+                                modBy 360 (round (nowMs * 0.3) + i * 45)
+                        in
+                        "hsl(" ++ String.fromInt hue ++ ", 96%, 66%)"
+
+                    else if isLit then
+                        palette.bright
+
+                    else
+                        colPaneHeader
+            in
+            g []
+                [ if isLit then
+                    polygon
+                        [ SA.points pts
+                        , SA.fill lampCol
+                        , SA.stroke lampCol
+                        , SA.strokeWidth "4"
+                        , SA.strokeLinejoin "round"
+                        , SA.opacity "0.34"
+                        ]
+                        []
+
+                  else
+                    g [] []
+                , polygon
+                    [ SA.points pts
+                    , SA.fill lampCol
+                    , SA.fillOpacity
+                        (if isLit then
+                            "0.92"
+
+                         else
+                            "0.22"
+                        )
+                    , SA.stroke
+                        (if isLit then
+                            palette.primary
+
+                         else
+                            colBorderStrong
+                        )
+                    , SA.strokeWidth "1.1"
+                    , SA.strokeLinejoin "round"
+                    ]
+                    []
+                ]
+
+        waveNodes =
+            if lr.waveTimer > 0.02 then
+                [ circle
+                    [ SA.cx (ff lr.x)
+                    , SA.cy (ff lr.y)
+                    , SA.r (ff (lr.r + 4 + (1 - lr.waveTimer) * 24))
+                    , SA.fill "none"
+                    , SA.stroke palette.bright
+                    , SA.strokeWidth "2.2"
+                    , SA.opacity (ff (lr.waveTimer * 0.72))
+                    ]
+                    []
+                ]
+
+            else
+                []
+    in
+    g [ SA.opacity (ff (deployAlpha * 0.88)) ]
+        ([ -- Recessed outer bezel
+           circle
+            [ SA.cx (ff lr.x)
+            , SA.cy (ff lr.y)
+            , SA.r (ff (lr.r + 4))
+            , SA.fill colInk
+            , SA.fillOpacity "0.14"
+            , SA.stroke
+                (if isShow then
+                    palette.bright
+
+                 else
+                    palette.primary
+                )
+            , SA.strokeOpacity "0.52"
+            , SA.strokeWidth "1.6"
+            ]
+            []
+         , -- Inner emblem housing
+           circle
+            [ SA.cx (ff lr.x)
+            , SA.cy (ff lr.y)
+            , SA.r (ff (innerR - 3))
+            , SA.fill colInk
+            , SA.fillOpacity "0.22"
+            , SA.stroke palette.primary
+            , SA.strokeOpacity "0.65"
+            , SA.strokeWidth "1.2"
+            ]
+            []
+         ]
+            ++ List.map renderLamp (List.range 0 7)
+            ++ waveNodes
+            ++ [ text_
+                    [ SA.x (ff lr.x)
+                    , SA.y (ff (lr.y + 3))
+                    , SA.fill
+                        (if isShow then
+                            palette.bright
+
+                         else
+                            palette.primary
+                        )
+                    , SA.fontFamily "ui-monospace, SFMono-Regular, \"JetBrains Mono\", Menlo, monospace"
+                    , SA.fontSize "8.5"
+                    , SA.fontWeight "700"
+                    , SA.textAnchor "middle"
+                    ]
+                    [ Svg.text rankLabel ]
+               ]
+        )
+
+
+viewRollovers : List Rollover -> Float -> Float -> Svg msg
+viewRollovers rollovers nowMs deployAlpha =
+    let
+        renderRollover rv =
+            let
+                pal =
+                    lightPalette rv.mode nowMs
+
+                starR =
+                    rv.r * 0.72
+
+                innerR =
+                    starR * 0.42
+
+                starPts =
+                    [ ( rv.x, rv.y - starR )
+                    , ( rv.x + innerR, rv.y - innerR )
+                    , ( rv.x + starR, rv.y )
+                    , ( rv.x + innerR, rv.y + innerR )
+                    , ( rv.x, rv.y + starR )
+                    , ( rv.x - innerR, rv.y + innerR )
+                    , ( rv.x - starR, rv.y )
+                    , ( rv.x - innerR, rv.y - innerR )
+                    ]
+                        |> List.map (\( px, py ) -> ff px ++ "," ++ ff py)
+                        |> String.join " "
+            in
+            g []
+                [ if rv.pulse > 0.02 then
+                    circle
+                        [ SA.cx (ff rv.x)
+                        , SA.cy (ff rv.y)
+                        , SA.r (ff (rv.r + 3 + (1 - rv.pulse) * 14))
+                        , SA.fill "none"
+                        , SA.stroke pal.bright
+                        , SA.strokeWidth "2"
+                        , SA.opacity (ff (rv.pulse * 0.85))
+                        ]
+                        []
+
+                  else
+                    g [] []
+                , if rv.lit then
+                    circle
+                        [ SA.cx (ff rv.x)
+                        , SA.cy (ff rv.y)
+                        , SA.r (ff (rv.r * 0.96))
+                        , SA.fill pal.soft
+                        ]
+                        []
+
+                  else
+                    g [] []
+                , circle
+                    [ SA.cx (ff rv.x)
+                    , SA.cy (ff rv.y)
+                    , SA.r (ff (rv.r * 0.86))
+                    , SA.fill colInk
+                    , SA.fillOpacity
+                        (if rv.lit then
+                            "0.22"
+
+                         else
+                            "0.1"
+                        )
+                    , SA.stroke
+                        (if rv.lit then
+                            pal.bright
+
+                         else
+                            pal.primary
+                        )
+                    , SA.strokeOpacity
+                        (if rv.lit then
+                            "0.95"
+
+                         else
+                            "0.48"
+                        )
+                    , SA.strokeWidth "1.4"
+                    ]
+                    []
+                , polygon
+                    [ SA.points starPts
+                    , SA.fill
+                        (if rv.lit then
+                            pal.bright
+
+                         else
+                            pal.primary
+                        )
+                    , SA.fillOpacity
+                        (if rv.lit then
+                            "0.92"
+
+                         else
+                            "0.24"
+                        )
+                    , SA.stroke pal.primary
+                    , SA.strokeWidth "0.9"
+                    ]
+                    []
+                , text_
+                    [ SA.x (ff rv.x)
+                    , SA.y (ff (rv.y + rv.r + 9))
+                    , SA.fill
+                        (if rv.lit then
+                            pal.bright
+
+                         else
+                            colInkSubtle
+                        )
+                    , SA.fontFamily "ui-monospace, SFMono-Regular, \"JetBrains Mono\", Menlo, monospace"
+                    , SA.fontSize "8"
+                    , SA.fontWeight "700"
+                    , SA.textAnchor "middle"
+                    ]
+                    [ Svg.text rv.label ]
+                ]
+    in
+    g [ SA.opacity (ff deployAlpha) ] (List.map renderRollover rollovers)
+
+
+viewSpinner : Spinner -> LightPalette -> Float -> Svg msg
+viewSpinner sp palette deployAlpha =
+    let
+        leftX =
+            sp.x - sp.halfW
+
+        rightX =
+            sp.x + sp.halfW
+
+        bladeHalfH =
+            max 1.4 (7.5 * abs (cos sp.angle))
+
+        spinning =
+            abs sp.spinVel > 1.0 || sp.pulse > 0.02
+
+        motionAlpha =
+            clampFloat 0 1 (max sp.pulse (abs sp.spinVel / 28))
+    in
+    g [ SA.opacity (ff deployAlpha) ]
+        [ -- Motion glow when spinning
+          if spinning then
+            rect
+                [ SA.x (ff (leftX + 1))
+                , SA.y (ff (sp.y - 10))
+                , SA.width (ff (max 2 (sp.halfW * 2 - 2)))
+                , SA.height "20"
+                , SA.rx "4"
+                , SA.fill palette.soft
+                , SA.opacity (ff (0.35 + motionAlpha * 0.65))
+                ]
+                []
+
+          else
+            g [] []
+        , -- Glowing header bar
+          line
+            [ SA.x1 (ff leftX)
+            , SA.y1 (ff (sp.y - 10))
+            , SA.x2 (ff rightX)
+            , SA.y2 (ff (sp.y - 10))
+            , SA.stroke
+                (if spinning then
+                    palette.bright
+
+                 else
+                    palette.primary
+                )
+            , SA.strokeWidth "2"
+            , SA.strokeLinecap "round"
+            ]
+            []
+        , -- Support posts
+          line
+            [ SA.x1 (ff leftX)
+            , SA.y1 (ff (sp.y - 10))
+            , SA.x2 (ff leftX)
+            , SA.y2 (ff (sp.y + 8))
+            , SA.stroke colBorderStrong
+            , SA.strokeWidth "2.5"
+            , SA.strokeLinecap "round"
+            ]
+            []
+        , line
+            [ SA.x1 (ff rightX)
+            , SA.y1 (ff (sp.y - 10))
+            , SA.x2 (ff rightX)
+            , SA.y2 (ff (sp.y + 8))
+            , SA.stroke colBorderStrong
+            , SA.strokeWidth "2.5"
+            , SA.strokeLinecap "round"
+            ]
+            []
+        , -- 3D-foreshortened spinning blade
+          rect
+            [ SA.x (ff (leftX + 3))
+            , SA.y (ff (sp.y - bladeHalfH))
+            , SA.width (ff (max 4 (sp.halfW * 2 - 6)))
+            , SA.height (ff (bladeHalfH * 2))
+            , SA.rx "1.5"
+            , SA.fill
+                (if spinning then
+                    palette.bright
+
+                 else
+                    palette.primary
+                )
+            , SA.fillOpacity
+                (if spinning then
+                    "0.9"
+
+                 else
+                    "0.72"
+                )
+            , SA.stroke colInk
+            , SA.strokeWidth "0.9"
+            ]
+            []
+        , -- Post rivets
+          circle [ SA.cx (ff leftX), SA.cy (ff sp.y), SA.r "2.4", SA.fill palette.bright, SA.stroke colInk, SA.strokeWidth "0.8" ] []
+        , circle [ SA.cx (ff rightX), SA.cy (ff sp.y), SA.r "2.4", SA.fill palette.bright, SA.stroke colInk, SA.strokeWidth "0.8" ] []
+        ]
 
 
 viewPlungerLane : Model -> Float -> Svg msg
@@ -620,8 +1269,8 @@ viewTunnels tunnels ballState deployAlpha =
     g [] (conduitNode ++ tunnelNodes)
 
 
-viewPopBumpers : List PopBumper -> Float -> Svg msg
-viewPopBumpers bumpers deployAlpha =
+viewPopBumpers : List PopBumper -> LightPalette -> Float -> Svg msg
+viewPopBumpers bumpers palette deployAlpha =
     g [ SA.opacity (ff deployAlpha) ]
         (List.map
             (\pb ->
@@ -636,9 +1285,9 @@ viewPopBumpers bumpers deployAlpha =
                             , SA.cy (ff pb.y)
                             , SA.r (ff (pb.r + 4 + (1 - pb.hitFlash) * 14))
                             , SA.fill "none"
-                            , SA.stroke colGoldBright
+                            , SA.stroke palette.bright
                             , SA.strokeWidth "2.5"
-                            , SA.opacity (ff (pb.hitFlash * 0.8))
+                            , SA.opacity (ff (pb.hitFlash * 0.85))
                             ]
                             []
 
@@ -650,12 +1299,12 @@ viewPopBumpers bumpers deployAlpha =
                         , SA.r (ff (pb.r + scaleBoost))
                         , SA.fill
                             (if pb.hitFlash > 0.2 then
-                                colGoldBright
+                                palette.bright
 
                              else
                                 colPaneHeader
                             )
-                        , SA.stroke colBorderStrong
+                        , SA.stroke palette.primary
                         , SA.strokeWidth "2.5"
                         ]
                         []
@@ -684,27 +1333,129 @@ viewPopBumpers bumpers deployAlpha =
         )
 
 
-viewHitHighlights : List Target -> Maybe MascotBumper -> Svg msg
-viewHitHighlights targets maybeMascot =
+viewWordTargets : List Target -> Maybe MascotBumper -> LightPalette -> Float -> Svg msg
+viewWordTargets targets maybeMascot palette deployAlpha =
     let
-        targetNodes =
-            targets
-                |> List.filter (\tg -> tg.hitFlash > 0)
-                |> List.map
-                    (\tg ->
-                        rect
-                            [ SA.x (ff (tg.x - 1))
-                            , SA.y (ff (tg.y - 1))
-                            , SA.width (ff (tg.w + 2))
-                            , SA.height (ff (tg.h + 2))
-                            , SA.fill colGold
-                            , SA.fillOpacity (ff (tg.hitFlash * 0.34))
-                            , SA.stroke colGoldBright
-                            , SA.strokeOpacity (ff (tg.hitFlash * 0.85))
-                            , SA.strokeWidth "1.5"
+        renderTarget tg =
+            let
+                recoil =
+                    tg.kick * 2.4
+
+                rx =
+                    tg.x - 2 - recoil
+
+                ry =
+                    tg.y - 1.5 - recoil * 0.6
+
+                rw =
+                    tg.w + 4 + recoil * 2
+
+                rh =
+                    tg.h + 3 + recoil * 1.2
+
+                padNode =
+                    if tg.lit then
+                        [ rect
+                            [ SA.x (ff rx)
+                            , SA.y (ff ry)
+                            , SA.width (ff rw)
+                            , SA.height (ff rh)
+                            , SA.rx "3"
+                            , SA.fill palette.soft
+                            , SA.fillOpacity (ff (0.72 + tg.hitFlash * 0.28))
+                            , SA.stroke
+                                (if tg.hitFlash > 0.1 then
+                                    palette.bright
+
+                                 else
+                                    palette.primary
+                                )
+                            , SA.strokeOpacity (ff (0.7 + tg.hitFlash * 0.3))
+                            , SA.strokeWidth
+                                (if tg.hitFlash > 0.1 then
+                                    "1.6"
+
+                                 else
+                                    "1.1"
+                                )
                             ]
                             []
-                    )
+                        , circle
+                            [ SA.cx (ff (rx + rw - 3.5))
+                            , SA.cy (ff (ry + 3.5))
+                            , SA.r "1.6"
+                            , SA.fill palette.bright
+                            ]
+                            []
+                        ]
+
+                    else
+                        [ rect
+                            [ SA.x (ff rx)
+                            , SA.y (ff ry)
+                            , SA.width (ff rw)
+                            , SA.height (ff rh)
+                            , SA.rx "3"
+                            , SA.fill "none"
+                            , SA.stroke colBorderStrong
+                            , SA.strokeOpacity "0.42"
+                            , SA.strokeWidth "0.9"
+                            ]
+                            []
+                        , line
+                            [ SA.x1 (ff (rx + 4))
+                            , SA.y1 (ff ry)
+                            , SA.x2 (ff (rx + rw - 4))
+                            , SA.y2 (ff ry)
+                            , SA.stroke palette.primary
+                            , SA.strokeOpacity "0.42"
+                            , SA.strokeWidth "1.2"
+                            , SA.strokeLinecap "round"
+                            ]
+                            []
+                        , line
+                            [ SA.x1 (ff (rx + 4))
+                            , SA.y1 (ff (ry + rh))
+                            , SA.x2 (ff (rx + rw - 4))
+                            , SA.y2 (ff (ry + rh))
+                            , SA.stroke palette.primary
+                            , SA.strokeOpacity "0.32"
+                            , SA.strokeWidth "1.1"
+                            , SA.strokeLinecap "round"
+                            ]
+                            []
+                        ]
+
+                hitBurstNode =
+                    if tg.hitFlash > 0.04 || tg.kick > 0.04 then
+                        let
+                            strength =
+                                max tg.hitFlash tg.kick
+
+                            pad =
+                                (1 - strength) * 7
+                        in
+                        [ rect
+                            [ SA.x (ff (rx - pad))
+                            , SA.y (ff (ry - pad * 0.6))
+                            , SA.width (ff (rw + pad * 2))
+                            , SA.height (ff (rh + pad * 1.2))
+                            , SA.rx "4"
+                            , SA.fill "none"
+                            , SA.stroke palette.bright
+                            , SA.strokeOpacity (ff (strength * 0.85))
+                            , SA.strokeWidth "1.6"
+                            ]
+                            []
+                        ]
+
+                    else
+                        []
+            in
+            padNode ++ hitBurstNode
+
+        targetNodes =
+            List.concatMap renderTarget targets
 
         mascotNode =
             case maybeMascot of
@@ -716,16 +1467,16 @@ viewHitHighlights targets maybeMascot =
                                 , SA.cy (ff mb.y)
                                 , SA.r (ff (mb.r + 5))
                                 , SA.fill "none"
-                                , SA.stroke colGold
-                                , SA.strokeWidth "1.5"
+                                , SA.stroke palette.primary
+                                , SA.strokeWidth "1.6"
                                 , SA.strokeDasharray "4 3"
-                                , SA.opacity "0.7"
+                                , SA.opacity "0.78"
                                 ]
                                 []
                             , text_
                                 [ SA.x (ff mb.x)
                                 , SA.y (ff (mb.y - mb.r - 8))
-                                , SA.fill colGold
+                                , SA.fill palette.bright
                                 , SA.fontFamily "ui-monospace, SFMono-Regular, \"JetBrains Mono\", Menlo, monospace"
                                 , SA.fontSize "8.5"
                                 , SA.fontWeight "700"
@@ -741,9 +1492,9 @@ viewHitHighlights targets maybeMascot =
                                     , SA.cy (ff mb.y)
                                     , SA.r (ff (mb.r + (1 - mb.hitFlash) * 22))
                                     , SA.fill "none"
-                                    , SA.stroke colGoldBright
+                                    , SA.stroke palette.bright
                                     , SA.strokeWidth "3.5"
-                                    , SA.opacity (ff (mb.hitFlash * 0.85))
+                                    , SA.opacity (ff (mb.hitFlash * 0.88))
                                     ]
                                     []
                                 ]
@@ -756,7 +1507,7 @@ viewHitHighlights targets maybeMascot =
                 Nothing ->
                     []
     in
-    g [] (targetNodes ++ mascotNode)
+    g [ SA.opacity (ff deployAlpha) ] (targetNodes ++ mascotNode)
 
 
 viewArmsAndFlippers : Bool -> List Flipper -> Float -> Svg msg

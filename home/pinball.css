@@ -1,3 +1,30 @@
+/* Board light theme custom properties (default warm gold/amber) */
+:root,
+:root[data-pb-light="amber"] {
+  --pb-light: var(--gold, #e69500);
+  --pb-light-glow: rgba(230, 149, 0, 0.42);
+}
+
+:root[data-pb-light="cyan"] {
+  --pb-light: #00b8d9;
+  --pb-light-glow: rgba(0, 184, 217, 0.44);
+}
+
+:root[data-pb-light="emerald"] {
+  --pb-light: #18c97a;
+  --pb-light-glow: rgba(24, 201, 122, 0.44);
+}
+
+:root[data-pb-light="magenta"] {
+  --pb-light: #e040c8;
+  --pb-light-glow: rgba(224, 64, 200, 0.44);
+}
+
+:root[data-pb-light="hyper"] {
+  --pb-light: #ff66d9;
+  --pb-light-glow: rgba(255, 102, 217, 0.52);
+}
+
 /* Desktop server-rack side wings, network switches, pinball arms & leaderboard */
 .term-home .term-session {
   transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -8,10 +35,41 @@
 .term-home .term-session .contact-card,
 .term-home .term-session .project-card,
 .term-home .term-session .cmd-line {
-  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
+  transition:
+    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms ease,
+    border-color 280ms ease,
+    box-shadow 280ms ease,
+    background-color 280ms ease;
+}
+
+.term-home .term-session .hero h1,
+.term-home .term-session .card-title,
+.term-home .term-session .card-cta,
+.term-home .term-session .email-pill,
+.term-home .term-session .elsewhere a,
+.term-home .term-session .copy-btn,
+.term-home .term-session .term-chip {
+  transition:
+    background-color 280ms ease,
+    border-color 280ms ease,
+    box-shadow 280ms ease,
+    text-shadow 280ms ease,
+    color 280ms ease;
 }
 
 /* Break up monotonous horizontal lines into a playful angled pinball layout while playing */
+:root[data-pinball-playing="true"] .term-home .term-session .hero,
+:root[data-pinball-playing="true"] .term-home .term-session .contact-card,
+:root[data-pinball-playing="true"] .term-home .term-session .project-card {
+  border-color: color-mix(in srgb, var(--pb-light) 48%, var(--border-strong));
+  border-left: 3px solid var(--pb-light);
+  background-color: color-mix(in srgb, var(--surface) 74%, transparent);
+  box-shadow:
+    0 0 14px color-mix(in srgb, var(--pb-light-glow) 55%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--pb-light) 18%, transparent);
+}
+
 :root[data-pinball-playing="true"] .term-home .term-session .hero {
   transform: translate(-6px, 0) rotate(-1.6deg);
 }
@@ -44,7 +102,7 @@
   transform: translateX(18px) rotate(-1.2deg);
 }
 
-/* Visually cue that light/muted text is passthrough during gameplay */
+/* Recede non-interactive copy into subtle silkscreened table graphics during gameplay */
 :root[data-pinball-playing="true"] .term-home .term-session .prompt-ps1,
 :root[data-pinball-playing="true"] .term-home .term-session .term-prompt,
 :root[data-pinball-playing="true"] .term-home .term-session .term-muted,
@@ -53,8 +111,55 @@
 :root[data-pinball-playing="true"] .term-home .term-session .card-desc,
 :root[data-pinball-playing="true"] .term-home .term-session .card-repo,
 :root[data-pinball-playing="true"] .term-home .term-session .card-foot,
-:root[data-pinball-playing="true"] .term-home .term-session .browse-link {
-  opacity: 0.36;
+:root[data-pinball-playing="true"] .term-home .term-session .browse-link,
+:root[data-pinball-playing="true"] .term-home .term-session .lang-legend,
+:root[data-pinball-playing="true"] .term-home .term-session .repo-stats {
+  opacity: 0.14;
+}
+
+/* Transform interactive text elements into tactile lit pinball bumper plaques */
+:root[data-pinball-playing="true"] .term-home .term-session .hero h1,
+:root[data-pinball-playing="true"] .term-home .term-session .card-title,
+:root[data-pinball-playing="true"] .term-home .term-session .card-cta,
+:root[data-pinball-playing="true"] .term-home .term-session .email-pill,
+:root[data-pinball-playing="true"] .term-home .term-session .elsewhere a,
+:root[data-pinball-playing="true"] .term-home .term-session .copy-btn,
+:root[data-pinball-playing="true"] .term-home .term-session .term-chip {
+  background-color: color-mix(in srgb, var(--surface-warm) 78%, rgba(20, 14, 8, 0.35));
+  border: 1px solid color-mix(in srgb, var(--pb-light) 72%, var(--border-strong));
+  border-radius: 4px;
+  padding: 0.08em 0.34em;
+  box-shadow:
+    0 0 10px var(--pb-light-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  text-shadow: 0 0 8px var(--pb-light-glow);
+}
+
+@keyframes pb-lightshow-pulse {
+  0%, 100% {
+    box-shadow:
+      0 0 12px var(--pb-light-glow),
+      inset 0 0 0 1px color-mix(in srgb, var(--pb-light) 35%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 24px var(--pb-light),
+      0 0 12px var(--pb-light-glow),
+      inset 0 0 0 1px var(--pb-light);
+  }
+}
+
+:root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .hero,
+:root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .contact-card,
+:root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .project-card,
+:root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .hero h1,
+:root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .card-title,
+:root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .card-cta,
+:root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .email-pill,
+:root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .elsewhere a,
+:root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .copy-btn,
+:root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .term-chip {
+  animation: pb-lightshow-pulse 0.55s ease-in-out infinite;
 }
 
 @media (min-width: 1100px) {
@@ -1217,13 +1322,34 @@
 
 @media (prefers-reduced-motion: reduce) {
   .term-home .term-session,
+  .term-home .term-session .hero,
+  .term-home .term-session .contact-card,
+  .term-home .term-session .project-card,
+  .term-home .term-session .cmd-line,
+  .term-home .term-session .hero h1,
+  .term-home .term-session .card-title,
+  .term-home .term-session .card-cta,
+  .term-home .term-session .email-pill,
+  .term-home .term-session .elsewhere a,
+  .term-home .term-session .copy-btn,
+  .term-home .term-session .term-chip,
   .term-home .pb-wing,
   .term-home .pb-led,
   .term-home .pb-start-btn {
     transition: none;
   }
 
-  .term-home .pb-matrix-dot {
+  .term-home .pb-matrix-dot,
+  :root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .hero,
+  :root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .contact-card,
+  :root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .project-card,
+  :root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .hero h1,
+  :root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .card-title,
+  :root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .card-cta,
+  :root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .email-pill,
+  :root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .elsewhere a,
+  :root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .copy-btn,
+  :root[data-pinball-playing="true"][data-pb-lightshow="true"] .term-home .term-session .term-chip {
     animation: none;
   }
 }

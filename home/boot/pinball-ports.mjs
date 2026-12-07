@@ -1,5 +1,6 @@
 // Thin JS port shim for Elm pinball: DOM word-rect scanning, persistence, audio, and mascot wink.
 import { createPinballAudio } from "./pinball-audio.mjs";
+import { setMascotBallTarget, clearMascotBallTarget } from "./mascot.mjs";
 
 const SAVED_GAME_KEY = "calculon_pinball_saved_game";
 const SESSION_ID_KEY = "calculon_pinball_session_id";
@@ -145,6 +146,7 @@ export function createPinballBridge(app) {
   let lastBounds = null;
   let playing = false;
   let scanTimer = 0;
+  let domObserver = null;
 
   function emitScan(bounds) {
     lastBounds = bounds || lastBounds;
@@ -156,6 +158,20 @@ export function createPinballBridge(app) {
     if (!playing || !lastBounds) return;
     clearTimeout(scanTimer);
     scanTimer = setTimeout(function () { if (playing) emitScan(lastBounds); }, 90);
+  }
+
+  function syncDomObserver(active) {
+    if (domObserver) {
+      domObserver.disconnect();
+      domObserver = null;
+    }
+    if (!active || typeof MutationObserver !== "function") return;
+    const root = document.getElementById("term-session");
+    if (!root) return;
+    domObserver = new MutationObserver(function () {
+      scheduleScan();
+    });
+    domObserver.observe(root, { childList: true, subtree: true });
   }
 
   window.addEventListener("scroll", scheduleScan, { capture: true, passive: true });
@@ -176,11 +192,35 @@ export function createPinballBridge(app) {
     } else if (intent.kind === "pinballDomState") {
       playing = Boolean(intent.playing);
       window.__PINBALL_ACTIVE__ = Boolean(intent.active);
+      syncDomObserver(playing);
       if (document.documentElement) {
         if (intent.active) document.documentElement.setAttribute("data-pinball-active", "true");
         else document.documentElement.removeAttribute("data-pinball-active");
         if (playing) document.documentElement.setAttribute("data-pinball-playing", "true");
         else document.documentElement.removeAttribute("data-pinball-playing");
+      }
+      if (!playing || !intent.active) {
+        clearMascotBallTarget();
+        if (document.documentElement) {
+          document.documentElement.removeAttribute("data-pb-light");
+          document.documentElement.removeAttribute("data-pb-lightshow");
+        }
+      }
+    } else if (intent.kind === "pinballBallPos") {
+      if (intent.active && typeof intent.x === "number" && typeof intent.y === "number") {
+        setMascotBallTarget(intent.x, intent.y);
+      } else {
+        clearMascotBallTarget();
+      }
+    } else if (intent.kind === "pinballBoardLight") {
+      if (document.documentElement) {
+        if (typeof intent.mode === "string" && intent.mode.length > 0) {
+          document.documentElement.setAttribute("data-pb-light", String(intent.mode));
+        } else {
+          document.documentElement.removeAttribute("data-pb-light");
+        }
+        if (intent.show) document.documentElement.setAttribute("data-pb-lightshow", "true");
+        else document.documentElement.removeAttribute("data-pb-lightshow");
       }
     } else if (intent.kind === "pinballWinkMascot") {
       const m = document.querySelector("#term-session mascot-avatar");

@@ -80,12 +80,41 @@ function resolveElementCenter(el, svgEl) {
 
 const trackedAvatars = new Set();
 let pointerBound = false;
+let externalTrackingActive = false;
+let lastPointerX = 0;
+let lastPointerY = 0;
+let hasPointer = false;
 
 function onPointerMove(e) {
   if (e.pointerType === "touch" || prefersReducedMotion()) return;
+  lastPointerX = e.clientX;
+  lastPointerY = e.clientY;
+  hasPointer = true;
+  if (externalTrackingActive) return;
   trackedAvatars.forEach(function (avatar) {
     avatar._trackPointer(e.clientX, e.clientY);
   });
+}
+
+export function setMascotBallTarget(clientX, clientY) {
+  externalTrackingActive = true;
+  if (prefersReducedMotion()) return;
+  trackedAvatars.forEach(function (avatar) {
+    avatar._trackTarget(clientX, clientY, 150);
+  });
+}
+
+export function clearMascotBallTarget() {
+  externalTrackingActive = false;
+  if (hasPointer && !prefersReducedMotion()) {
+    trackedAvatars.forEach(function (avatar) {
+      avatar._trackTarget(lastPointerX, lastPointerY, 240);
+    });
+  } else {
+    trackedAvatars.forEach(function (avatar) {
+      avatar._centerPupils();
+    });
+  }
 }
 
 function registerPointerTracking(avatar) {
@@ -321,7 +350,7 @@ export class MascotAvatar extends HTMLElement {
     }, delay);
   }
 
-  _handleClick() {
+  _triggerWink() {
     if (this._mode !== "svg" || prefersReducedMotion()) return;
     const self = this;
     this._ensureEyeOrigins();
@@ -332,13 +361,28 @@ export class MascotAvatar extends HTMLElement {
     }, 320);
   }
 
+  _handleClick() {
+    this._triggerWink();
+  }
+
+  _centerPupils() {
+    for (let i = 0; i < this._pupils.length; i++) {
+      this._pupils[i].el.setAttribute("transform", "translate(0 0)");
+    }
+  }
+
   _trackPointer(clientX, clientY) {
+    this._trackTarget(clientX, clientY, 240);
+  }
+
+  _trackTarget(clientX, clientY, distanceRamp = 240) {
     if (!this._svg || !this._pupils.length) return;
     const rect = this._svg.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const vb = getViewBox(this._svg, rect);
     const scaleX = vb.width / rect.width;
     const scaleY = vb.height / rect.height;
+    const ramp = distanceRamp > 0 ? distanceRamp : 240;
 
     for (let i = 0; i < this._pupils.length; i++) {
       const p = this._pupils[i];
@@ -353,7 +397,7 @@ export class MascotAvatar extends HTMLElement {
       const dx = clientX - eyeX;
       const dy = clientY - eyeY;
       const dist = Math.hypot(dx, dy);
-      const pull = Math.min(1, dist / 240);
+      const pull = Math.min(1, dist / ramp);
       const tx = dist ? (dx / dist) * p.maxOffset * pull : 0;
       const ty = dist ? (dy / dist) * p.maxOffset * pull : 0;
       p.el.setAttribute("transform", "translate(" + tx.toFixed(2) + " " + ty.toFixed(2) + ")");
