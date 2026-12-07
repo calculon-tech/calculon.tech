@@ -31,15 +31,24 @@ import Pinball.Physics
         , plungerDividerX
         , stepPhysics
         )
+import Pinball.Presence
+    exposing
+        ( fetchLivePlayers
+        , presenceApiUrl
+        , sendPresence
+        )
 import Pinball.Rack exposing (initLeds, pulseAllLeds, pulseLed, stepLeds)
 import Pinball.Types
     exposing
-        ( BallState(..)
+        ( Ball
+        , BallState(..)
         , Mode(..)
         , Msg(..)
+        , SavedGame
         , Side(..)
         , clampFloat
         , decodeScanPayload
+        , encodeSavedGame
         , highScoreKey
         , minDesktopWidth
         , nextRand
@@ -51,8 +60,10 @@ import Ports
         ( pinballTargetsScanned
         , sendBlurCmd
         , sendPinballAudioStateCmd
+        , sendPinballClearSaveCmd
         , sendPinballDomStateCmd
         , sendPinballNudgeCookieCmd
+        , sendPinballSaveGameCmd
         , sendPinballScanCmd
         , sendPinballSoundCmd
         , sendPinballStorageCmd
@@ -104,6 +115,9 @@ init reducedMotion siteOrigin flags =
         apiUrl =
             scoresApiUrl siteOrigin
 
+        presUrl =
+            presenceApiUrl siteOrigin
+
         cleanUser =
             String.left 12 flags.username
 
@@ -113,9 +127,13 @@ init reducedMotion siteOrigin flags =
             , isDesktop = isDesktop
             , reducedMotion = reducedMotion
             , scoresUrl = apiUrl
+            , presenceUrl = presUrl
             , mode = Idle
             , soundEnabled = False
             , promptSide = LeftSide
+            , savedGame = flags.savedGame
+            , livePlayers = 0
+            , sessionId = flags.sessionId
             , tick = 0
             , nowMs = 0
             , clockPosix = Time.millisToPosix 0
@@ -171,6 +189,7 @@ init reducedMotion siteOrigin flags =
         [ Task.perform GotTimeZone Time.here
         , Task.perform GotInitialTime Time.now
         , fetchLeaderboardCmd apiUrl cleanUser
+        , fetchLivePlayers presUrl
         ]
     )
 
@@ -257,6 +276,55 @@ releasePlunger model =
         ( { model | plungerHeld = False }, Cmd.none )
 
 
+serializeSavedGame : Model -> SavedGame
+serializeSavedGame model =
+    let
+        pf =
+            model.playfield
+
+        tableW =
+            max 1 (pf.tableRight - pf.tableLeft)
+
+        tableH =
+            max 1 (pf.tableBottom - pf.tableTop)
+
+        ballStateKind =
+            case model.ballState of
+                OnPlunger ->
+                    "OnPlunger"
+
+                InPlay ->
+                    "InPlay"
+
+                InTunnel _ ->
+                    "InTunnel"
+
+        ballCoords =
+            case model.ball of
+                Just b ->
+                    { rx = clampFloat 0 1 ((b.x - pf.tableLeft) / tableW)
+                    , ry = clampFloat 0 1 ((b.y - pf.tableTop) / tableH)
+                    , vx = b.vx
+                    , vy = b.vy
+                    }
+
+                Nothing ->
+                    { rx = 0.5, ry = 0.5, vx = 0, vy = 0 }
+    in
+    { score = model.score
+    , balls = max 1 model.balls
+    , combo = max 1 model.combo
+    , hits = max 0 model.hits
+    , playSeconds = max 0 model.playSeconds
+    , ballStateKind = ballStateKind
+    , rx = ballCoords.rx
+    , ry = ballCoords.ry
+    , vx = ballCoords.vx
+    , vy = ballCoords.vy
+    , hitLog = List.take 10 model.hitLog
+    }
+
+
 startGame : Model -> ( Model, Cmd Msg )
 startGame model =
     if not model.enabled then
@@ -274,6 +342,7 @@ startGame model =
             started =
                 { model
                     | mode = Playing
+                    , savedGame = Nothing
                     , deployTarget = 1
                     , score = 0
                     , balls = 3
@@ -281,6 +350,7 @@ startGame model =
                     , hits = 0
                     , hitLog = []
                     , lastHitMs = -10000
+                    , playSeconds = 0
                     , particles = []
                     , floaters = []
                     , leftPressed = False
@@ -297,12 +367,145 @@ startGame model =
         in
         ( started
         , Cmd.batch
-            [ sendPinballDomStateCmd True True
+            [ sendPinballClearSaveCmd
+            , sendPinballDomStateCmd True True
             , sendPinballAudioStateCmd model.soundEnabled True
             , sfxCmd model.soundEnabled "start" 1
             , sendBlurCmd
+            , sendPresence model.presenceUrl model.sessionId True
             ]
         )
+
+
+pauseGame : Model -> ( Model, Cmd Msg )
+pauseGame model =
+    if model.mode /= Playing then
+        ( model, Cmd.none )
+
+    else
+        let
+            saved =
+                serializeSavedGame model
+
+            paused =
+                { model
+                    | mode = Paused
+                    , savedGame = Just saved
+                    , deployTarget = 0
+                    , leftPressed = False
+                    , rightPressed = False
+                    , leftPointers = Set.empty
+                    , rightPointers = Set.empty
+                    , plungerHeld = False
+                    , launchDelay = 0
+                }
+                    |> recomputeLayout model.playfield.width model.playfield.height
+        in
+        ( paused
+        , Cmd.batch
+            [ sendPinballDomStateCmd True False
+            , sendPinballAudioStateCmd model.soundEnabled False
+            , sendPinballSaveGameCmd (encodeSavedGame saved)
+            , sendPresence model.presenceUrl model.sessionId False
+            ]
+        )
+
+
+resumeGame : Model -> ( Model, Cmd Msg )
+resumeGame model =
+    if not model.enabled then
+        ( model, Cmd.none )
+
+    else
+        case model.savedGame of
+            Nothing ->
+                startGame model
+
+            Just saved ->
+                let
+                    delay =
+                        if model.reducedMotion then
+                            0.02
+
+                        else
+                            0.38
+
+                    baseResumed =
+                        { model
+                            | mode = Playing
+                            , deployTarget = 1
+                            , score = max 0 saved.score
+                            , balls = max 1 saved.balls
+                            , combo = max 1 saved.combo
+                            , hits = max 0 saved.hits
+                            , playSeconds = max 0 saved.playSeconds
+                            , hitLog = saved.hitLog
+                            , lastHitMs = -10000
+                            , particles = []
+                            , floaters = []
+                            , leftPressed = False
+                            , rightPressed = False
+                            , leftPointers = Set.empty
+                            , rightPointers = Set.empty
+                            , plungerCharge = 0
+                            , plungerHeld = False
+                            , relaunchTimer = 0
+                            , stuckTimer = 0
+                            , launchDelay = delay
+                            , leds = pulseAllLeds model.nowMs model.leds
+                        }
+                            |> recomputeLayout model.playfield.width model.playfield.height
+
+                    resumed =
+                        if saved.ballStateKind == "InPlay" then
+                            let
+                                pf =
+                                    baseResumed.playfield
+
+                                tableW =
+                                    max 1 (pf.tableRight - pf.tableLeft)
+
+                                tableH =
+                                    max 1 (pf.tableBottom - pf.tableTop)
+
+                                r =
+                                    8.5
+
+                                bx =
+                                    clampFloat (pf.tableLeft + r + 2) (pf.tableRight - r - 2) (pf.tableLeft + clampFloat 0 1 saved.rx * tableW)
+
+                                by =
+                                    clampFloat (pf.tableTop + r + 2) (pf.tableBottom - 120) (pf.tableTop + clampFloat 0 1 saved.ry * tableH)
+
+                                restoredBall : Ball
+                                restoredBall =
+                                    { x = bx
+                                    , y = by
+                                    , vx = clampFloat -1400 1400 saved.vx
+                                    , vy = clampFloat -1400 1400 saved.vy
+                                    , r = r
+                                    , trail = []
+                                    , exitedLane = bx < plungerDividerX pf - r
+                                    , tunnelCooldown = 0
+                                    }
+                            in
+                            { baseResumed
+                                | ball = Just restoredBall
+                                , ballState = InPlay
+                            }
+
+                        else
+                            loadBallOnPlunger baseResumed
+                in
+                ( resumed
+                , Cmd.batch
+                    [ sendPinballDomStateCmd True True
+                    , sendPinballAudioStateCmd model.soundEnabled True
+                    , sfxCmd model.soundEnabled "start" 1
+                    , sendBlurCmd
+                    , sendPresence model.presenceUrl model.sessionId True
+                    ]
+                )
 
 
 exitGame : Model -> ( Model, Cmd Msg )
@@ -333,6 +536,7 @@ exitGame model =
     , Cmd.batch
         [ sendPinballDomStateCmd False False
         , sendPinballAudioStateCmd model.soundEnabled False
+        , sendPresence model.presenceUrl model.sessionId False
         ]
     )
 
@@ -352,6 +556,7 @@ showGameOver model =
         baseModel =
             { model
                 | mode = GameOver
+                , savedGame = Nothing
                 , promptSide = LeftSide
                 , deployTarget = 0
                 , leftPressed = False
@@ -377,9 +582,11 @@ showGameOver model =
     ( finalModel
     , Cmd.batch
         [ highSaveCmd
+        , sendPinballClearSaveCmd
         , sendPinballDomStateCmd True False
         , sendPinballAudioStateCmd model.soundEnabled False
         , sfxCmd model.soundEnabled "gameover" 1
+        , sendPresence model.presenceUrl model.sessionId False
         , submitCmd
         ]
     )
@@ -598,6 +805,15 @@ update msg model =
         StartGame ->
             startGame model
 
+        PauseGame ->
+            pauseGame model
+
+        ResumeGame ->
+            resumeGame model
+
+        RestartGame ->
+            startGame model
+
         ExitGame ->
             exitGame model
 
@@ -720,7 +936,26 @@ update msg model =
             else if String.toLower key == "m" then
                 update ToggleSound model
 
-            else if model.mode == Prompt || model.mode == GameOver then
+            else if model.mode == Paused then
+                if key == "Enter" || key == " " || String.toLower key == "p" then
+                    resumeGame model
+
+                else
+                    ( model, Cmd.none )
+
+            else if model.mode == Prompt then
+                if key == "Enter" || key == " " then
+                    case model.savedGame of
+                        Just _ ->
+                            resumeGame model
+
+                        Nothing ->
+                            startGame model
+
+                else
+                    ( model, Cmd.none )
+
+            else if model.mode == GameOver then
                 if key == "Enter" || key == " " then
                     startGame model
 
@@ -732,7 +967,10 @@ update msg model =
                     lower =
                         String.toLower key
                 in
-                if code == "ArrowLeft" || code == "ShiftLeft" || lower == "a" || lower == "z" then
+                if lower == "p" then
+                    pauseGame model
+
+                else if code == "ArrowLeft" || code == "ShiftLeft" || lower == "a" || lower == "z" then
                     ( { model
                         | leftPressed = True
                         , leds =
@@ -837,6 +1075,24 @@ update msg model =
         GotSubmitScore res ->
             handleGotSubmitScore res model
 
+        GotPresence res ->
+            case res of
+                Ok liveCount ->
+                    ( { model | livePlayers = max 0 liveCount }, Cmd.none )
+
+                Err _ ->
+                    ( model, Cmd.none )
+
+        PresenceTick _ ->
+            if model.mode == Playing then
+                ( model, sendPresence model.presenceUrl model.sessionId True )
+
+            else if model.mode == Idle then
+                ( model, fetchLivePlayers model.presenceUrl )
+
+            else
+                ( model, Cmd.none )
+
 
 keyDownDecoder : Decoder Msg
 keyDownDecoder =
@@ -902,6 +1158,14 @@ subscriptions model =
             Sub.none
         , if model.enabled && model.mode == Playing && model.isDesktop then
             Browser.Events.onMouseUp (Decode.succeed PointerUpGlobal)
+
+          else
+            Sub.none
+        , if model.mode == Playing then
+            Time.every 25000 PresenceTick
+
+          else if model.mode == Idle then
+            Time.every 30000 PresenceTick
 
           else
             Sub.none

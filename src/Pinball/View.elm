@@ -26,7 +26,7 @@ view model =
             model.mode == Playing
 
         isPrompt =
-            model.mode == Prompt || model.mode == GameOver
+            model.mode == Prompt || model.mode == Paused || model.mode == GameOver
 
         stageClasses =
             [ "pinball-stage"
@@ -59,10 +59,14 @@ view model =
 
         showMobilePeek =
             not model.isDesktop && model.mode == Idle
+
+        showMobileMatrixPeek =
+            not model.isDesktop && not playing
     in
     div [ class stageClasses, id "pinball-stage" ]
         [ viewLeftWing model
         , viewRightWing model
+        , viewMobileMatrixPeek model.livePlayers showMobileMatrixPeek
         , button
             [ type_ "button"
             , class "pb-peek pb-peek--left"
@@ -253,8 +257,82 @@ viewRightWing model =
         , onWingPointerDown playing RightSide
         ]
         [ viewSwitchUnit "SW-02 · CORE-SFP" "U01" 20 model.nowMs model.leds
+        , viewMatrixRackUnit model.livePlayers
         , viewScorePanel model
         , viewConsoleBlade "PS · DAEMONS" "U05–07" "pb-console-ps" psText
+        ]
+
+
+formatLiveCount : Int -> String
+formatLiveCount count =
+    String.padLeft 2 '0' (String.fromInt (max 0 count))
+
+
+viewMatrixRackUnit : Int -> Html Msg
+viewMatrixRackUnit livePlayers =
+    let
+        countText =
+            formatLiveCount livePlayers
+
+        playersLabel =
+            if livePlayers == 1 then
+                "PLAYER"
+
+            else
+                "PLAYERS"
+
+        dotClass =
+            if livePlayers > 0 then
+                "pb-matrix-dot is-live"
+
+            else
+                "pb-matrix-dot"
+    in
+    section
+        [ class "pb-rack-unit pb-matrix-unit"
+        , attribute "aria-label" (String.fromInt livePlayers ++ " live pinball " ++ String.toLower playersLabel)
+        , title "Live pinball players — click to play"
+        ]
+        [ span [ class "pb-rack-ear pb-rack-ear--l" ] []
+        , div [ class "pb-matrix-counter" ]
+            [ div [ class "pb-matrix-left" ]
+                [ span [ class dotClass, attribute "aria-hidden" "true" ] []
+                , span [ class "pb-matrix-digits" ] [ text countText ]
+                ]
+            , div [ class "pb-matrix-meta" ]
+                [ span [ class "pb-matrix-tag" ] [ text "LIVE" ]
+                , span [ class "pb-matrix-sub" ] [ text playersLabel ]
+                ]
+            ]
+        , span [ class "pb-rack-ear pb-rack-ear--r" ] []
+        ]
+
+
+viewMobileMatrixPeek : Int -> Bool -> Html Msg
+viewMobileMatrixPeek livePlayers visible =
+    let
+        countText =
+            formatLiveCount livePlayers
+
+        dotClass =
+            if livePlayers > 0 then
+                "pb-matrix-dot is-live"
+
+            else
+                "pb-matrix-dot"
+    in
+    button
+        [ type_ "button"
+        , class "pb-matrix-peek"
+        , hidden (not visible)
+        , attribute "aria-label" (String.fromInt livePlayers ++ " live pinball players. Tap to open pinball menu.")
+        , stopPropagationOn "click" (Decode.succeed ( OpenPrompt RightSide, True ))
+        ]
+        [ span [ class "pb-matrix-counter pb-matrix-counter--peek" ]
+            [ span [ class dotClass, attribute "aria-hidden" "true" ] []
+            , span [ class "pb-matrix-digits" ] [ text countText ]
+            , span [ class "pb-matrix-tag" ] [ text "LIVE" ]
+            ]
         ]
 
 
@@ -322,6 +400,15 @@ viewScorePanel model =
                 [ span [ class "pb-sb-title" ] [ text "PINBALL SCORES" ]
                 , div [ class "pb-hdr-actions" ]
                     [ viewSfxButton model.soundEnabled
+                    , button
+                        [ type_ "button"
+                        , class "pb-pause-btn"
+                        , hidden (not playing)
+                        , title "Pause pinball (P)"
+                        , attribute "aria-label" "Pause pinball"
+                        , onClick PauseGame
+                        ]
+                        [ text "PAUSE" ]
                     , button
                         [ type_ "button"
                         , class "pb-icon-btn"
@@ -557,6 +644,13 @@ viewMobileBar model visible =
             [ viewSfxButton model.soundEnabled
             , button
                 [ type_ "button"
+                , class "pb-pause-btn"
+                , attribute "aria-label" "Pause pinball"
+                , onClick PauseGame
+                ]
+                [ text "PAUSE" ]
+            , button
+                [ type_ "button"
                 , class "pb-mb-btn"
                 , onClick NudgeOrLaunch
                 ]
@@ -581,6 +675,12 @@ viewPromptCard model visible =
         isGameOver =
             model.mode == GameOver
 
+        isPaused =
+            model.mode == Paused
+
+        hasSaved =
+            model.savedGame /= Nothing
+
         best =
             max model.highScore model.score
 
@@ -603,26 +703,96 @@ viewPromptCard model visible =
                 , style "transform" "translateX(-50%)"
                 ]
 
+        titleText =
+            if isPaused then
+                "PINBALL // PAUSED"
+
+            else
+                "PINBALL // PLAY"
+
         copyText =
-            if isGameOver then
+            if isPaused then
+                "Game paused & saved locally. Resume anytime — even after closing this tab."
+
+            else if isGameOver then
                 "All balls drained. Play another round?"
+
+            else if hasSaved then
+                "Saved game ready. Pick up where you left off or start a fresh rack."
 
             else
                 "Pull the plunger to launch. Warp through TTY tunnels and hit the guarded mascot for +500 JACKPOT."
 
-        btnText =
+        statsText =
             if isGameOver then
-                "▶ Play Again"
+                Just ("SCORE " ++ formatScore model.score ++ "  ·  BEST " ++ formatScore model.highScore)
+
+            else if isPaused then
+                Just ("SAVED  ·  SCORE " ++ formatScore model.score ++ "  ·  BALL " ++ String.fromInt model.balls)
 
             else
-                "▶ Start Pinball"
+                case model.savedGame of
+                    Just saved ->
+                        Just ("SAVED  ·  SCORE " ++ formatScore saved.score ++ "  ·  BALL " ++ String.fromInt saved.balls)
+
+                    Nothing ->
+                        Nothing
+
+        actionButtons =
+            if isPaused then
+                [ button
+                    [ type_ "button"
+                    , class "pb-start-btn"
+                    , onClick ResumeGame
+                    ]
+                    [ text "▶ Resume" ]
+                , button
+                    [ type_ "button"
+                    , class "pb-secondary-btn"
+                    , onClick RestartGame
+                    ]
+                    [ text "↺ New Game" ]
+                ]
+
+            else if isGameOver then
+                [ button
+                    [ type_ "button"
+                    , class "pb-start-btn"
+                    , onClick StartGame
+                    ]
+                    [ text "▶ Play Again" ]
+                ]
+
+            else if hasSaved then
+                [ button
+                    [ type_ "button"
+                    , class "pb-start-btn"
+                    , onClick ResumeGame
+                    ]
+                    [ text "▶ Resume Saved" ]
+                , button
+                    [ type_ "button"
+                    , class "pb-secondary-btn"
+                    , onClick RestartGame
+                    ]
+                    [ text "↺ New Game" ]
+                ]
+
+            else
+                [ button
+                    [ type_ "button"
+                    , class "pb-start-btn"
+                    , onClick StartGame
+                    ]
+                    [ text "▶ Start Pinball" ]
+                ]
 
         kbd s =
             node "kbd" [] [ text s ]
     in
     div ([ class "pb-prompt", hidden (not visible) ] ++ posAttrs)
         [ div [ class "pb-prompt-hdr" ]
-            [ span [ class "pb-prompt-title" ] [ text "PINBALL // PLAY" ]
+            [ span [ class "pb-prompt-title" ] [ text titleText ]
             , div [ class "pb-hdr-actions" ]
                 [ viewSfxButton model.soundEnabled
                 , button
@@ -635,21 +805,18 @@ viewPromptCard model visible =
                 ]
             ]
         , p [ class "pb-prompt-copy" ] [ text copyText ]
-        , div [ class "pb-prompt-stats", hidden (not isGameOver) ]
-            [ text ("SCORE " ++ formatScore model.score ++ "  ·  BEST " ++ formatScore model.highScore) ]
-        , div [ class "pb-prompt-actions" ]
-            [ button
-                [ type_ "button"
-                , class "pb-start-btn"
-                , onClick StartGame
-                ]
-                [ text btnText ]
-            ]
+        , case statsText of
+            Just s ->
+                div [ class "pb-prompt-stats" ] [ text s ]
+
+            Nothing ->
+                text ""
+        , div [ class "pb-prompt-actions" ] actionButtons
         , div [ class "pb-keys pb-keys--desktop" ]
             [ span [] [ kbd "Z", text "/", kbd "A", text "/", kbd "←", text " left" ]
             , span [] [ kbd "/", text "/", kbd "D", text "/", kbd "→", text " right" ]
             , span [] [ kbd "Space", text "/", kbd "↓", text " launch" ]
-            , span [] [ kbd "Esc", text " quit" ]
+            , span [] [ kbd "P", text " pause · ", kbd "Esc", text " quit" ]
             ]
         , div [ class "pb-keys pb-keys--mobile" ]
             [ span [] [ text "Hold LAUNCH button to fire ball" ]

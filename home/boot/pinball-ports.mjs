@@ -1,6 +1,9 @@
 // Thin JS port shim for Elm pinball: DOM word-rect scanning, persistence, audio, and mascot wink.
 import { createPinballAudio } from "./pinball-audio.mjs";
 
+const SAVED_GAME_KEY = "calculon_pinball_saved_game";
+const SESSION_ID_KEY = "calculon_pinball_session_id";
+
 function loadStorage(key, fallback) {
   try {
     const v = window.localStorage.getItem(key);
@@ -8,6 +11,65 @@ function loadStorage(key, fallback) {
   } catch (_) {
     return fallback;
   }
+}
+
+function readSavedGame() {
+  const raw = loadStorage(SAVED_GAME_KEY, "");
+  if (!raw) return null;
+  try {
+    const d = JSON.parse(raw);
+    if (!d || typeof d !== "object") return null;
+    const score = Number.isInteger(d.score) && d.score >= 0 ? d.score : null;
+    const balls = Number.isInteger(d.balls) && d.balls >= 1 ? d.balls : null;
+    const combo = Number.isInteger(d.combo) && d.combo >= 1 ? d.combo : null;
+    const hits = Number.isInteger(d.hits) && d.hits >= 0 ? d.hits : null;
+    const playSeconds = typeof d.playSeconds === "number" && Number.isFinite(d.playSeconds) && d.playSeconds >= 0 ? d.playSeconds : null;
+    const ballStateKind = typeof d.ballStateKind === "string" ? d.ballStateKind : null;
+    const rx = typeof d.rx === "number" && Number.isFinite(d.rx) ? d.rx : null;
+    const ry = typeof d.ry === "number" && Number.isFinite(d.ry) ? d.ry : null;
+    const vx = typeof d.vx === "number" && Number.isFinite(d.vx) ? d.vx : null;
+    const vy = typeof d.vy === "number" && Number.isFinite(d.vy) ? d.vy : null;
+    if (
+      score === null || balls === null || combo === null || hits === null ||
+      playSeconds === null || ballStateKind === null ||
+      rx === null || ry === null || vx === null || vy === null
+    ) {
+      return null;
+    }
+    const hitLog = Array.isArray(d.hitLog)
+      ? d.hitLog
+          .filter((e) => e && typeof e.word === "string" && Number.isInteger(e.pts))
+          .slice(0, 10)
+          .map((e) => ({ word: e.word, pts: e.pts }))
+      : [];
+    return { score, balls, combo, hits, playSeconds, ballStateKind, rx, ry, vx, vy, hitLog };
+  } catch (_) {
+    return null;
+  }
+}
+
+function loadOrCreateSessionId() {
+  try {
+    const existing = window.sessionStorage.getItem(SESSION_ID_KEY);
+    if (existing && existing.length >= 8) return existing;
+  } catch (_) {}
+  let id = "";
+  try {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      id = window.crypto.randomUUID();
+    } else if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+      const bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      id = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+  } catch (_) {}
+  if (!id) {
+    id = Math.random().toString(16).slice(2) + Date.now().toString(16);
+  }
+  try {
+    window.sessionStorage.setItem(SESSION_ID_KEY, id);
+  } catch (_) {}
+  return id;
 }
 
 export function readPinballFlags() {
@@ -22,7 +84,9 @@ export function readPinballFlags() {
     highScore: Number.isFinite(rawHigh) && rawHigh > 0 ? rawHigh : 0,
     username: loadStorage("calculon_pinball_username", ""),
     submitOptIn: loadStorage("calculon_pinball_submit_opt", "false") === "true",
-    nudged: nudged
+    nudged: nudged,
+    savedGame: readSavedGame(),
+    sessionId: loadOrCreateSessionId()
   };
 }
 
@@ -126,6 +190,10 @@ export function createPinballBridge(app) {
     } else if (intent.kind === "pinballAudioState") {
       audio.setEnabled(Boolean(intent.enabled));
       audio.setPlaying(Boolean(intent.playing));
+    } else if (intent.kind === "pinballSaveGame") {
+      try { window.localStorage.setItem(SAVED_GAME_KEY, JSON.stringify(intent.data)); } catch (_) {}
+    } else if (intent.kind === "pinballClearSave") {
+      try { window.localStorage.removeItem(SAVED_GAME_KEY); } catch (_) {}
     }
   };
 }

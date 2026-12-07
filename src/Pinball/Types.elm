@@ -19,6 +19,7 @@ module Pinball.Types exposing
     , Point
     , PopBumper
     , Rail
+    , SavedGame
     , ScanPayload
     , Side(..)
     , Target
@@ -27,6 +28,7 @@ module Pinball.Types exposing
     , decodeLeaderboardPayload
     , decodeScanPayload
     , easeOutCubic
+    , encodeSavedGame
     , formatScore
     , highScoreKey
     , lerp
@@ -40,6 +42,7 @@ module Pinball.Types exposing
 
 import Http
 import Json.Decode as Decode exposing (Decoder)
+import Json.Encode as Encode
 import Set exposing (Set)
 import Time
 
@@ -74,6 +77,21 @@ submitOptKey =
     "calculon_pinball_submit_opt"
 
 
+type alias SavedGame =
+    { score : Int
+    , balls : Int
+    , combo : Int
+    , hits : Int
+    , playSeconds : Float
+    , ballStateKind : String
+    , rx : Float
+    , ry : Float
+    , vx : Float
+    , vy : Float
+    , hitLog : List HitLogEntry
+    }
+
+
 type alias PinballFlags =
     { width : Float
     , height : Float
@@ -81,6 +99,8 @@ type alias PinballFlags =
     , username : String
     , submitOptIn : Bool
     , nudged : Bool
+    , savedGame : Maybe SavedGame
+    , sessionId : String
     }
 
 
@@ -88,6 +108,7 @@ type Mode
     = Idle
     | Prompt
     | Playing
+    | Paused
     | GameOver
 
 
@@ -275,9 +296,13 @@ type alias Model =
     , isDesktop : Bool
     , reducedMotion : Bool
     , scoresUrl : String
+    , presenceUrl : String
     , mode : Mode
     , soundEnabled : Bool
     , promptSide : Side
+    , savedGame : Maybe SavedGame
+    , livePlayers : Int
+    , sessionId : String
     , tick : Int
     , nowMs : Float
     , clockPosix : Time.Posix
@@ -339,6 +364,9 @@ type Msg
     | TargetsScanned Decode.Value
     | OpenPrompt Side
     | StartGame
+    | PauseGame
+    | ResumeGame
+    | RestartGame
     | ExitGame
     | ToggleSound
     | NudgeOrLaunch
@@ -356,6 +384,8 @@ type Msg
     | SubmitScoreForm
     | GotLeaderboard (Result Http.Error LeaderboardPayload)
     | GotSubmitScore (Result String LeaderboardPayload)
+    | GotPresence (Result Http.Error Int)
+    | PresenceTick Time.Posix
     | NoOp
 
 
@@ -476,3 +506,28 @@ decodeLeaderboardPayload =
         (Decode.oneOf [ Decode.field "top" (Decode.list decodeBoardRow), Decode.succeed [] ])
         (Decode.maybe (Decode.field "total" Decode.int))
         (Decode.oneOf [ Decode.field "you" (Decode.nullable decodeBoardRow), Decode.succeed Nothing ])
+
+
+encodeHitLogEntry : HitLogEntry -> Encode.Value
+encodeHitLogEntry entry =
+    Encode.object
+        [ ( "word", Encode.string entry.word )
+        , ( "pts", Encode.int entry.pts )
+        ]
+
+
+encodeSavedGame : SavedGame -> Encode.Value
+encodeSavedGame saved =
+    Encode.object
+        [ ( "score", Encode.int saved.score )
+        , ( "balls", Encode.int saved.balls )
+        , ( "combo", Encode.int saved.combo )
+        , ( "hits", Encode.int saved.hits )
+        , ( "playSeconds", Encode.float saved.playSeconds )
+        , ( "ballStateKind", Encode.string saved.ballStateKind )
+        , ( "rx", Encode.float saved.rx )
+        , ( "ry", Encode.float saved.ry )
+        , ( "vx", Encode.float saved.vx )
+        , ( "vy", Encode.float saved.vy )
+        , ( "hitLog", Encode.list encodeHitLogEntry saved.hitLog )
+        ]

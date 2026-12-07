@@ -6,8 +6,10 @@ port module Ports exposing
     , sendIntent
     , sendOpenUrlCmd
     , sendPinballAudioStateCmd
+    , sendPinballClearSaveCmd
     , sendPinballDomStateCmd
     , sendPinballNudgeCookieCmd
+    , sendPinballSaveGameCmd
     , sendPinballScanCmd
     , sendPinballSoundCmd
     , sendPinballStorageCmd
@@ -164,4 +166,22 @@ sendPinballAudioStateCmd enabled playing =
             , ( "enabled", Encode.bool enabled )
             , ( "playing", Encode.bool playing )
             ]
+        )
+
+
+sendPinballSaveGameCmd : Encode.Value -> Cmd msg
+sendPinballSaveGameCmd data =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballSaveGame" )
+            , ( "data", data )
+            ]
+        )
+
+
+sendPinballClearSaveCmd : Cmd msg
+sendPinballClearSaveCmd =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballClearSave" ) ]
         )
