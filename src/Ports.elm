@@ -1,5 +1,6 @@
 port module Ports exposing
     ( pinballTargetsScanned
+    , pinballTurnstileToken
     , sendBlurCmd
     , sendCopyCmd
     , sendFocusCmd
@@ -13,6 +14,7 @@ port module Ports exposing
     , sendPinballScanCmd
     , sendPinballSoundCmd
     , sendPinballStorageCmd
+    , sendPinballTurnstileRequestCmd
     , sendPinballWinkMascotCmd
     , sendScrollBottomCmd
     , sendScrollTopCmd
@@ -34,6 +36,9 @@ port typeChar : (String -> msg) -> Sub msg
 
 
 port pinballTargetsScanned : (Decode.Value -> msg) -> Sub msg
+
+
+port pinballTurnstileToken : (Decode.Value -> msg) -> Sub msg
 
 
 
@@ -184,4 +189,14 @@ sendPinballClearSaveCmd =
     sendIntent
         (Encode.object
             [ ( "kind", Encode.string "pinballClearSave" ) ]
+        )
+
+
+sendPinballTurnstileRequestCmd : String -> Cmd msg
+sendPinballTurnstileRequestCmd siteKey =
+    sendIntent
+        (Encode.object
+            [ ( "kind", Encode.string "pinballTurnstileRequest" )
+            , ( "siteKey", Encode.string siteKey )
+            ]
         )

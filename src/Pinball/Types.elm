@@ -16,6 +16,7 @@ module Pinball.Types exposing
     , Model
     , Msg(..)
     , Particle
+    , PendingScoreSubmit
     , PinballFlags
     , Playfield
     , Point
@@ -370,10 +371,17 @@ type alias BoardStatus =
     }
 
 
+type alias PendingScoreSubmit =
+    { name : String
+    , score : Int
+    }
+
+
 type alias LeaderboardPayload =
     { top : List BoardRow
     , total : Int
     , you : Maybe BoardRow
+    , turnstileSiteKey : Maybe String
     }
 
 
@@ -446,6 +454,8 @@ type alias Model =
     , globalTotal : Int
     , globalYou : Maybe BoardRow
     , boardStatus : Maybe BoardStatus
+    , turnstileSiteKey : Maybe String
+    , pendingScoreSubmit : Maybe PendingScoreSubmit
     }
 
 
@@ -479,6 +489,7 @@ type Msg
     | SubmitScoreForm
     | GotLeaderboard (Result Http.Error LeaderboardPayload)
     | GotSubmitScore (Result String LeaderboardPayload)
+    | GotTurnstileToken Decode.Value
     | GotPresence (Result Http.Error Int)
     | PresenceTick Time.Posix
     | NoOp
@@ -594,16 +605,18 @@ decodeBoardRow =
 
 decodeLeaderboardPayload : Decoder LeaderboardPayload
 decodeLeaderboardPayload =
-    Decode.map3
-        (\top maybeTotal you ->
+    Decode.map4
+        (\top maybeTotal you turnstileSiteKey ->
             { top = top
             , total = Maybe.withDefault (List.length top) maybeTotal
             , you = you
+            , turnstileSiteKey = turnstileSiteKey
             }
         )
         (Decode.oneOf [ Decode.field "top" (Decode.list decodeBoardRow), Decode.succeed [] ])
         (Decode.maybe (Decode.field "total" Decode.int))
         (Decode.oneOf [ Decode.field "you" (Decode.nullable decodeBoardRow), Decode.succeed Nothing ])
+        (Decode.oneOf [ Decode.field "turnstileSiteKey" (Decode.nullable Decode.string), Decode.succeed Nothing ])
 
 
 encodeHitLogEntry : HitLogEntry -> Encode.Value

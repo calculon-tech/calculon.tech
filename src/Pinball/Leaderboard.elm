@@ -2,6 +2,7 @@ module Pinball.Leaderboard exposing
     ( fetchLeaderboardCmd
     , handleGotLeaderboard
     , handleGotSubmitScore
+    , handleGotTurnstileToken
     , scoresApiUrl
     , submitScore
     )
@@ -18,7 +19,7 @@ import Pinball.Types
         , highScoreKey
         , usernameKey
         )
-import Ports exposing (sendPinballStorageCmd)
+import Ports exposing (sendPinballStorageCmd, sendPinballTurnstileRequestCmd)
 import Url
 
 
@@ -111,6 +112,33 @@ expectScoreResponse =
         )
 
 
+postScoreCmd : String -> String -> Int -> Maybe String -> Cmd Msg
+postScoreCmd scoresUrl name score maybeToken =
+    let
+        baseFields =
+            [ ( "name", Encode.string name )
+            , ( "score", Encode.int score )
+            ]
+
+        fields =
+            case maybeToken of
+                Just token ->
+                    baseFields ++ [ ( "turnstileToken", Encode.string token ) ]
+
+                Nothing ->
+                    baseFields
+    in
+    Http.request
+        { method = "POST"
+        , headers = []
+        , url = scoresUrl
+        , body = Http.jsonBody (Encode.object fields)
+        , expect = expectScoreResponse
+        , timeout = Just 10000
+        , tracker = Nothing
+        }
+
+
 submitScore : Bool -> Model -> ( Model, Cmd Msg )
 submitScore fromUserAction model =
     let
@@ -120,7 +148,10 @@ submitScore fromUserAction model =
         best =
             max model.highScore model.score
     in
-    if String.isEmpty rawName then
+    if model.submitting then
+        ( model, Cmd.none )
+
+    else if String.isEmpty rawName then
         if fromUserAction then
             ( { model | boardStatus = Just { text = "Enter a username (max 12 chars).", isErr = True } }
             , Cmd.none
@@ -148,31 +179,128 @@ submitScore fromUserAction model =
             ( model, Cmd.none )
 
     else
-        ( { model
-            | username = rawName
-            , usernameInput = rawName
-            , submitting = True
-            , boardStatus = Just { text = "Submitting...", isErr = False }
-          }
-        , Cmd.batch
-            [ sendPinballStorageCmd usernameKey rawName
-            , Http.request
-                { method = "POST"
-                , headers = []
-                , url = model.scoresUrl
-                , body =
-                    Http.jsonBody
-                        (Encode.object
-                            [ ( "name", Encode.string rawName )
-                            , ( "score", Encode.int best )
-                            ]
-                        )
-                , expect = expectScoreResponse
-                , timeout = Just 10000
-                , tracker = Nothing
-                }
-            ]
-        )
+        case Maybe.map String.trim model.turnstileSiteKey of
+            Just siteKey ->
+                if String.isEmpty siteKey then
+                    ( { model
+                        | username = rawName
+                        , usernameInput = rawName
+                        , submitting = True
+                        , pendingScoreSubmit = Nothing
+                        , boardStatus = Just { text = "Submitting...", isErr = False }
+                      }
+                    , Cmd.batch
+                        [ sendPinballStorageCmd usernameKey rawName
+                        , postScoreCmd model.scoresUrl rawName best Nothing
+                        ]
+                    )
+
+                else
+                    ( { model
+                        | username = rawName
+                        , usernameInput = rawName
+                        , submitting = True
+                        , pendingScoreSubmit = Just { name = rawName, score = best }
+                        , boardStatus = Just { text = "Verifying...", isErr = False }
+                      }
+                    , Cmd.batch
+                        [ sendPinballStorageCmd usernameKey rawName
+                        , sendPinballTurnstileRequestCmd siteKey
+                        ]
+                    )
+
+            Nothing ->
+                ( { model
+                    | username = rawName
+                    , usernameInput = rawName
+                    , submitting = True
+                    , pendingScoreSubmit = Nothing
+                    , boardStatus = Just { text = "Submitting...", isErr = False }
+                  }
+                , Cmd.batch
+                    [ sendPinballStorageCmd usernameKey rawName
+                    , postScoreCmd model.scoresUrl rawName best Nothing
+                    ]
+                )
+
+
+type alias TurnstileResult =
+    { ok : Bool
+    , token : Maybe String
+    , error : Maybe String
+    }
+
+
+decodeTurnstileResult : Decode.Decoder TurnstileResult
+decodeTurnstileResult =
+    Decode.map3 TurnstileResult
+        (Decode.field "ok" Decode.bool)
+        (Decode.oneOf [ Decode.field "token" (Decode.nullable Decode.string), Decode.succeed Nothing ])
+        (Decode.oneOf [ Decode.field "error" (Decode.nullable Decode.string), Decode.succeed Nothing ])
+
+
+handleGotTurnstileToken : Decode.Value -> Model -> ( Model, Cmd Msg )
+handleGotTurnstileToken val model =
+    let
+        defaultErr =
+            "Verification failed — try again"
+    in
+    case model.pendingScoreSubmit of
+        Nothing ->
+            ( model, Cmd.none )
+
+        Just pending ->
+            case Decode.decodeValue decodeTurnstileResult val of
+                Ok res ->
+                    case ( res.ok, res.token ) of
+                        ( True, Just token ) ->
+                            if String.isEmpty (String.trim token) then
+                                ( { model
+                                    | submitting = False
+                                    , pendingScoreSubmit = Nothing
+                                    , boardStatus = Just { text = defaultErr, isErr = True }
+                                  }
+                                , Cmd.none
+                                )
+
+                            else
+                                ( { model
+                                    | pendingScoreSubmit = Nothing
+                                    , boardStatus = Just { text = "Submitting...", isErr = False }
+                                  }
+                                , postScoreCmd model.scoresUrl pending.name pending.score (Just token)
+                                )
+
+                        _ ->
+                            let
+                                errMsg =
+                                    case res.error of
+                                        Just msg ->
+                                            if String.isEmpty (String.trim msg) then
+                                                defaultErr
+
+                                            else
+                                                msg
+
+                                        Nothing ->
+                                            defaultErr
+                            in
+                            ( { model
+                                | submitting = False
+                                , pendingScoreSubmit = Nothing
+                                , boardStatus = Just { text = errMsg, isErr = True }
+                              }
+                            , Cmd.none
+                            )
+
+                Err _ ->
+                    ( { model
+                        | submitting = False
+                        , pendingScoreSubmit = Nothing
+                        , boardStatus = Just { text = defaultErr, isErr = True }
+                      }
+                    , Cmd.none
+                    )
 
 
 handleGotLeaderboard : Result Http.Error LeaderboardPayload -> Model -> ( Model, Cmd Msg )
@@ -200,6 +328,7 @@ handleGotLeaderboard result model =
                 , globalTotal = payload.total
                 , globalYou = payload.you
                 , highScore = nextHigh
+                , turnstileSiteKey = payload.turnstileSiteKey
               }
             , saveCmd
             )
@@ -233,6 +362,14 @@ handleGotSubmitScore result model =
                         Nothing ->
                             model.globalYou
 
+                nextTurnstileSiteKey =
+                    case payload.turnstileSiteKey of
+                        Just _ ->
+                            payload.turnstileSiteKey
+
+                        Nothing ->
+                            model.turnstileSiteKey
+
                 rankText =
                     case nextYou of
                         Just y ->
@@ -247,6 +384,7 @@ handleGotSubmitScore result model =
                 , globalBoard = nextBoard
                 , globalTotal = payload.total
                 , globalYou = nextYou
+                , turnstileSiteKey = nextTurnstileSiteKey
                 , boardStatus = Just { text = rankText ++ " on leaderboard", isErr = False }
               }
             , Cmd.none

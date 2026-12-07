@@ -19,6 +19,7 @@ import Pinball.Leaderboard
         ( fetchLeaderboardCmd
         , handleGotLeaderboard
         , handleGotSubmitScore
+        , handleGotTurnstileToken
         , scoresApiUrl
         , submitScore
         )
@@ -62,6 +63,7 @@ import Pinball.View
 import Ports
     exposing
         ( pinballTargetsScanned
+        , pinballTurnstileToken
         , sendBlurCmd
         , sendIntent
         , sendPinballAudioStateCmd
@@ -190,6 +192,8 @@ init reducedMotion siteOrigin flags =
             , globalTotal = 0
             , globalYou = Nothing
             , boardStatus = Nothing
+            , turnstileSiteKey = Nothing
+            , pendingScoreSubmit = Nothing
             }
     in
     ( model
@@ -1250,6 +1254,9 @@ update msg model =
         GotSubmitScore res ->
             handleGotSubmitScore res model
 
+        GotTurnstileToken val ->
+            handleGotTurnstileToken val model
+
         GotPresence res ->
             case res of
                 Ok liveCount ->
@@ -1308,6 +1315,11 @@ subscriptions model =
     Sub.batch
         [ Browser.Events.onResize Resized
         , pinballTargetsScanned TargetsScanned
+        , if model.enabled then
+            pinballTurnstileToken GotTurnstileToken
+
+          else
+            Sub.none
         , if model.enabled && (not model.reducedMotion || model.mode == Playing) then
             Time.every 1600 SysTick
 
