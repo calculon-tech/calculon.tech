@@ -4,6 +4,90 @@ import { setMascotBallTarget, clearMascotBallTarget } from "./mascot.mjs";
 
 const SAVED_GAME_KEY = "calculon_pinball_saved_game";
 const SESSION_ID_KEY = "calculon_pinball_session_id";
+const TURNSTILE_SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+const TURNSTILE_TIMEOUT_MS = 45000;
+
+let turnstileLoadPromise = null;
+
+function loadTurnstileApi() {
+  if (window.turnstile && typeof window.turnstile.render === "function") {
+    return Promise.resolve(window.turnstile);
+  }
+  if (turnstileLoadPromise) {
+    return turnstileLoadPromise;
+  }
+  turnstileLoadPromise = new Promise(function (resolve, reject) {
+    const existing = document.querySelector('script[data-pb-turnstile="true"]');
+    const script = existing || document.createElement("script");
+    function onLoad() {
+      if (window.turnstile && typeof window.turnstile.render === "function") {
+        resolve(window.turnstile);
+      } else {
+        turnstileLoadPromise = null;
+        reject(new Error("Turnstile API unavailable"));
+      }
+    }
+    function onError() {
+      turnstileLoadPromise = null;
+      if (script.parentNode) script.parentNode.removeChild(script);
+      reject(new Error("Failed to load Turnstile"));
+    }
+    script.addEventListener("load", onLoad, { once: true });
+    script.addEventListener("error", onError, { once: true });
+    if (!existing) {
+      script.src = TURNSTILE_SCRIPT_URL;
+      script.async = true;
+      script.defer = true;
+      script.setAttribute("data-pb-turnstile", "true");
+      (document.head || document.documentElement).appendChild(script);
+    }
+  });
+  return turnstileLoadPromise;
+}
+
+function ensureTurnstileOverlay() {
+  let overlay = document.getElementById("pb-turnstile-overlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "pb-turnstile-overlay";
+    overlay.className = "pb-turnstile-overlay";
+    overlay.hidden = true;
+
+    const card = document.createElement("div");
+    card.className = "pb-turnstile-card";
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-label", "Verify score submission");
+
+    const hdr = document.createElement("div");
+    hdr.className = "pb-turnstile-hdr";
+
+    const title = document.createElement("span");
+    title.className = "pb-turnstile-title";
+    title.textContent = "VERIFY SCORE";
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "pb-turnstile-close";
+    closeBtn.setAttribute("aria-label", "Cancel verification");
+    closeBtn.textContent = "\u00d7";
+
+    hdr.appendChild(title);
+    hdr.appendChild(closeBtn);
+
+    const widgetEl = document.createElement("div");
+    widgetEl.className = "pb-turnstile-widget";
+
+    card.appendChild(hdr);
+    card.appendChild(widgetEl);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+  }
+  return {
+    overlay: overlay,
+    closeBtn: overlay.querySelector(".pb-turnstile-close"),
+    widgetEl: overlay.querySelector(".pb-turnstile-widget")
+  };
+}
 
 function loadStorage(key, fallback) {
   try {
@@ -147,6 +231,110 @@ export function createPinballBridge(app) {
   let playing = false;
   let scanTimer = 0;
   let domObserver = null;
+  let activeTurnstileCancel = null;
+
+  function emitTurnstileResult(payload) {
+    if (!app.ports || !app.ports.pinballTurnstileToken) return;
+    app.ports.pinballTurnstileToken.send(payload);
+  }
+
+  function requestTurnstileToken(siteKey) {
+    if (activeTurnstileCancel) {
+      activeTurnstileCancel(false);
+    }
+    const trimmedKey = typeof siteKey === "string" ? siteKey.trim() : "";
+    if (!trimmedKey) {
+      emitTurnstileResult({ ok: false, token: null, error: "Verification unavailable" });
+      return;
+    }
+
+    const els = ensureTurnstileOverlay();
+    const overlay = els.overlay;
+    const closeBtn = els.closeBtn;
+    const widgetEl = els.widgetEl;
+    let settled = false;
+    let widgetId = null;
+    let timer = 0;
+
+    function cleanup() {
+      clearTimeout(timer);
+      timer = 0;
+      overlay.hidden = true;
+      if (closeBtn) closeBtn.onclick = null;
+      if (widgetId !== null && window.turnstile && typeof window.turnstile.remove === "function") {
+        try { window.turnstile.remove(widgetId); } catch (_) {}
+      }
+      widgetId = null;
+      if (widgetEl) widgetEl.innerHTML = "";
+      if (activeTurnstileCancel === cancel) activeTurnstileCancel = null;
+    }
+
+    function finish(payload) {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      emitTurnstileResult(payload);
+    }
+
+    function cancel(notify) {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (notify) {
+        emitTurnstileResult({ ok: false, token: null, error: "Verification cancelled" });
+      }
+    }
+
+    activeTurnstileCancel = cancel;
+    if (closeBtn) {
+      closeBtn.onclick = function () {
+        cancel(true);
+      };
+    }
+
+    timer = setTimeout(function () {
+      finish({ ok: false, token: null, error: "Verification timed out — try again" });
+    }, TURNSTILE_TIMEOUT_MS);
+
+    loadTurnstileApi()
+      .then(function (turnstile) {
+        if (settled) return;
+        overlay.hidden = true;
+        if (widgetEl) widgetEl.innerHTML = "";
+        try {
+          widgetId = turnstile.render(widgetEl, {
+            sitekey: trimmedKey,
+            size: "compact",
+            theme: "auto",
+            appearance: "interaction-only",
+            execution: "execute",
+            "before-interactive-callback": function () {
+              if (!settled) overlay.hidden = false;
+            },
+            "after-interactive-callback": function () {
+              overlay.hidden = true;
+            },
+            callback: function (token) {
+              finish({ ok: true, token: token || null, error: null });
+            },
+            "error-callback": function () {
+              finish({ ok: false, token: null, error: "Verification failed — try again" });
+            },
+            "expired-callback": function () {
+              finish({ ok: false, token: null, error: "Verification expired — try again" });
+            }
+          });
+          if (typeof turnstile.execute === "function") {
+            turnstile.execute(widgetId);
+          }
+        } catch (_) {
+          finish({ ok: false, token: null, error: "Verification failed — try again" });
+        }
+      })
+      .catch(function () {
+        finish({ ok: false, token: null, error: "Could not load verification — try again" });
+      });
+  }
 
   function emitScan(bounds) {
     lastBounds = bounds || lastBounds;
@@ -234,6 +422,8 @@ export function createPinballBridge(app) {
       try { window.localStorage.setItem(SAVED_GAME_KEY, JSON.stringify(intent.data)); } catch (_) {}
     } else if (intent.kind === "pinballClearSave") {
       try { window.localStorage.removeItem(SAVED_GAME_KEY); } catch (_) {}
+    } else if (intent.kind === "pinballTurnstileRequest") {
+      requestTurnstileToken(intent.siteKey);
     }
   };
 }
