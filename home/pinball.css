@@ -752,35 +752,187 @@
   color: var(--ink-subtle);
 }
 
-.term-home .pb-sb-nudge {
+/* Centered save-score nudge overlay drawn over the pinball arena */
+.term-home .pb-nudge-overlay {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 14;
+  width: min(300px, calc(100vw - 28px));
+}
+
+.term-home .pb-nudge-overlay[hidden] {
+  display: none !important;
+}
+
+.term-home .pb-nudge-card {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.78rem 0.86rem 0.84rem;
+  background: var(--surface);
+  border: 2px solid var(--gold);
+  border-radius: 4px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36), 0 0 18px var(--lamp-glow);
+  color: var(--ink);
+  font-family: var(--font-mono);
+}
+
+.term-home .pb-nudge-hdr {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.35rem;
-  padding: 0.32rem 0.42rem;
-  background: var(--accent-soft);
-  border: 1px solid var(--gold);
+  gap: 0.45rem;
+}
+
+.term-home .pb-nudge-title {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: var(--accent);
+}
+
+.term-home .pb-nudge-score {
+  background: var(--bg-deep);
+  border: 1px solid var(--border-strong);
   border-radius: 3px;
+  padding: 0.36rem 0.55rem;
+  text-align: center;
+  font-size: 1.32rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+  text-shadow: 0 0 10px var(--lamp-glow);
+}
+
+.term-home .pb-nudge-copy {
+  font-size: 0.66rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+.term-home .pb-nudge-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+/* Compact identity badge & passkey controls */
+.term-home .pb-id-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  margin-top: 0.1rem;
+}
+
+.term-home .pb-id-row {
+  display: flex;
+  align-items: center;
+  gap: 0.26rem;
+  min-width: 0;
+}
+
+.term-home .pb-id-badge {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.22rem;
+  padding: 0.2rem 0.34rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
   font-size: 0.6rem;
-  line-height: 1.38;
+  line-height: 1.2;
   color: var(--ink);
 }
 
-.term-home .pb-nudge-close {
+.term-home .pb-id-badge--verified {
+  border-color: var(--ansi-green, #5fb87f);
+  background: var(--bg-deep);
+}
+
+.term-home .pb-id-k {
+  flex-shrink: 0;
+  font-size: 0.52rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ink-subtle);
+}
+
+.term-home .pb-id-badge--verified .pb-id-k {
+  color: var(--ansi-green, #5fb87f);
+}
+
+.term-home .pb-id-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.term-home .pb-pk-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.term-home .pb-pk-btn {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--pane-header);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 0.18rem 0.4rem;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+.term-home .pb-pk-btn:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: var(--accent-soft);
+}
+
+.term-home .pb-pk-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.term-home .pb-pk-link {
   flex-shrink: 0;
   appearance: none;
   border: 0;
   background: transparent;
-  color: var(--ink-muted);
+  color: var(--ink-subtle);
   font-family: var(--font-mono);
-  font-size: 0.78rem;
-  line-height: 1;
-  padding: 0 0.15rem;
+  font-size: 0.58rem;
+  font-weight: 600;
+  padding: 0.14rem 0.2rem;
   cursor: pointer;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-.term-home .pb-nudge-close:hover {
+.term-home .pb-pk-link:hover {
   color: var(--ink);
+}
+
+.term-home .pb-pk-link:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 
 .term-home .pb-sb-check {
