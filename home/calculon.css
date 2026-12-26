@@ -162,7 +162,6 @@
 
   .term-init .hero,
   .term-init .contact-card,
-  .term-init .projects-grid,
   .term-init .term-block {
     animation: boot-reveal 0.14s ease-out both;
   }
@@ -316,212 +315,6 @@
   .hero-intro strong {
     color: var(--accent);
     font-weight: 700;
-  }
-
-  .section-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.35rem 0.75rem;
-  }
-
-  .browse-link {
-    font-family: var(--font-mono);
-    font-size: 0.84rem;
-    font-weight: 600;
-    color: var(--ansi-cyan);
-    text-decoration: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.1rem 0.36rem;
-    border-radius: 2px;
-    transition: color 0.15s ease, background-color 0.15s ease;
-  }
-
-  .browse-link:hover {
-    color: var(--ansi-cyan-hover);
-    background: var(--ansi-cyan-soft);
-  }
-
-  /* Projects: airy terminal list instead of heavy boxed cards */
-  .projects-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-  }
-
-  .project-card {
-    display: flex;
-    flex-direction: column;
-    padding: 0.78rem 0.65rem 0.82rem 0.95rem;
-    background: transparent;
-    border: 0;
-    border-left: 2px solid transparent;
-    border-bottom: 1px solid var(--border);
-    border-radius: 0 2px 2px 0;
-    transition:
-      border-left-color 0.15s ease,
-      background-color 0.15s ease;
-  }
-
-  .project-card:last-child {
-    border-bottom-color: transparent;
-  }
-
-  .project-card:hover {
-    background: var(--surface-hover);
-    border-left-color: var(--gold);
-  }
-
-  .card-top {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.6rem;
-    padding: 0;
-    background: transparent;
-    border: 0;
-  }
-
-  .card-heading {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.15rem 0.65rem;
-    min-width: 0;
-  }
-
-  .card-title {
-    font-family: var(--font-mono);
-    font-size: 1.04rem;
-    font-weight: 700;
-    line-height: 1.3;
-    color: var(--accent);
-    text-decoration: none;
-    transition: color 0.15s ease;
-  }
-
-  .card-title::before {
-    content: "▸ ";
-    color: var(--gold);
-    display: inline-block;
-    transition: transform 0.15s ease, color 0.15s ease;
-  }
-
-  .project-card:hover .card-title::before {
-    transform: translateX(2px);
-    color: var(--accent-hover);
-  }
-
-  .card-title:hover {
-    color: var(--accent-hover);
-  }
-
-  .card-repo {
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-    color: var(--ink-subtle);
-    text-decoration: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    transition: color 0.15s ease;
-  }
-
-  .card-repo:hover {
-    color: var(--ansi-cyan);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  .card-cta {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    padding: 0.12rem 0.48rem;
-    font-family: var(--font-mono);
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: var(--ansi-cyan);
-    background: var(--ansi-cyan-soft);
-    border: 0;
-    border-radius: 2px;
-    text-decoration: none;
-    transition: background-color 0.15s ease, color 0.15s ease;
-  }
-
-  .card-cta:hover {
-    background: var(--ansi-cyan);
-    color: var(--bg);
-  }
-
-  .card-desc {
-    padding: 0.28rem 0 0 1.2rem;
-    font-family: var(--font-mono);
-    font-size: 0.93rem;
-    line-height: 1.52;
-    color: var(--ink-muted);
-  }
-
-  .card-foot {
-    margin-top: 0;
-    padding: 0.36rem 0 0 1.2rem;
-    border-top: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-  }
-
-  /* Hide redundant full-width progress bar to keep rows uncluttered; lang dots below carry the info */
-  .lang-bar {
-    display: none;
-  }
-
-  .card-meta {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.2rem 0.95rem;
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-    line-height: 1.45;
-    color: var(--ink-subtle);
-  }
-
-  .lang-list {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.2rem 0.72rem;
-    color: var(--ink-subtle);
-  }
-
-  .lang-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.32rem;
-  }
-
-  .lang-dot {
-    width: 0.44rem;
-    height: 0.44rem;
-    border-radius: 50%;
-    flex-shrink: 0;
-  }
-
-  .repo-stats {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.18rem 0.45rem;
-    opacity: 0.9;
-  }
-
-  .stat-sep {
-    opacity: 0.45;
   }
 
   /* Contact: clean indented terminal output, green rail echoes "Available for projects" */
@@ -1168,45 +961,6 @@
       line-height: 1.48;
     }
 
-    .browse-link {
-      font-size: 0.8rem;
-    }
-
-    .project-card {
-      padding: 0.68rem 0.45rem 0.72rem 0.72rem;
-    }
-
-    .card-top {
-      gap: 0.4rem;
-    }
-
-    .card-title {
-      font-size: 1rem;
-    }
-
-    .card-repo {
-      display: none;
-    }
-
-    .card-cta {
-      font-size: 0.78rem;
-      padding: 0.1rem 0.42rem;
-    }
-
-    .card-desc {
-      padding: 0.24rem 0 0 1.05rem;
-      font-size: 0.89rem;
-      line-height: 1.48;
-    }
-
-    .card-foot {
-      padding: 0.3rem 0 0 1.05rem;
-    }
-
-    .repo-stats {
-      display: none;
-    }
-
     .contact-card {
       padding: 0.18rem 0 0.18rem 0.8rem;
       gap: 0.55rem;
@@ -1264,8 +1018,6 @@
     mascot-avatar [data-eye],
     mascot-avatar [data-wink],
     mascot-avatar [data-wink-brow],
-    .project-card,
-    .card-title::before,
     .email-pill,
     .copy-btn,
     .term-chip {
@@ -1275,7 +1027,6 @@
     .term-cursor,
     .term-init .hero,
     .term-init .contact-card,
-    .term-init .projects-grid,
     .term-init .term-block {
       animation: none;
     }
@@ -1290,8 +1041,7 @@
     mascot-avatar.is-winking [data-wink],
     .mascot-btn:hover [data-wink-brow],
     .mascot-btn.is-winking [data-wink-brow],
-    mascot-avatar.is-winking [data-wink-brow],
-    .project-card:hover .card-title::before {
+    mascot-avatar.is-winking [data-wink-brow] {
       transform: none !important;
     }
   }

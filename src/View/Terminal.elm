@@ -2,9 +2,7 @@ module View.Terminal exposing (viewViewport)
 
 import Format
     exposing
-        ( formatStatParts
-        , isExternalUrl
-        , projectSlugHints
+        ( isExternalUrl
         , safeAvatarUrl
         , safeHref
         )
@@ -23,14 +21,11 @@ import SiteConfig
 import Svg exposing (line, path, polyline, rect, svg)
 import Svg.Attributes as SA
 import Terminal.Command exposing (evalStartupOutput)
-import Terminal.Vfs exposing (cwdPromptDir)
 import Types
     exposing
         ( BootState(..)
-        , LangStat
         , Model
         , Msg(..)
-        , Project
         , hasEmail
         , maxInputLen
         , modelEmail
@@ -77,7 +72,7 @@ viewStatusBar site =
                 site.author
 
             else
-                site.brand ++ " \u{00B7} " ++ site.author
+                site.brand ++ " · " ++ site.author
 
         linkNodes =
             site.statusLinks
@@ -101,7 +96,7 @@ viewStatusBar site =
                             [ anchor ]
 
                         else
-                            [ span [ class "sep", attribute "aria-hidden" "true" ] [ text "\u{00B7}" ]
+                            [ span [ class "sep", attribute "aria-hidden" "true" ] [ text "·" ]
                             , anchor
                             ]
                     )
@@ -207,9 +202,6 @@ viewStartupCommand model idx trimmed =
     in
     if cmd == "finger" || cmd == "whois" then
         viewHeroSection model trimmed
-
-    else if (cmd == "ls" && (argLower == "projects" || argLower == "projects/")) || cmd == "projects" then
-        viewProjectsSection model trimmed
 
     else if (cmd == "cat" && (argLower == "contact.txt" || argLower == "contact")) || cmd == "contact" then
         viewContactSection model trimmed
@@ -323,217 +315,6 @@ viewHeroSection model cmdText =
                    ]
             )
         ]
-
-
-viewProjectsSection : Model -> String -> Html Msg
-viewProjectsSection model cmdText =
-    let
-        browseLabel =
-            case model.totalRepos of
-                Just total ->
-                    if total > 0 then
-                        "Browse all " ++ String.fromInt total ++ " repos \u{2192}"
-
-                    else
-                        "Browse all repos \u{2192}"
-
-                Nothing ->
-                    "Browse all repos \u{2192}"
-
-        browseNodes =
-            if String.isEmpty model.config.site.allReposUrl then
-                []
-
-            else
-                let
-                    safe =
-                        safeHref model.config.site.allReposUrl "#"
-
-                    extAttrs =
-                        if isExternalUrl safe then
-                            [ target "_blank", rel "noopener noreferrer" ]
-
-                        else
-                            []
-                in
-                [ a ([ class "browse-link", id "browse-repos", href safe ] ++ extAttrs)
-                    [ text browseLabel ]
-                ]
-    in
-    section [ class "term-section", attribute "aria-labelledby" "projects-heading" ]
-        [ div [ class "section-head" ]
-            (h2 [ id "projects-heading", class "cmd-line" ]
-                [ viewPromptPs1 model.config.site "~" True
-                , span [ class "cmd-text" ] [ text cmdText ]
-                ]
-                :: browseNodes
-            )
-        , div [ class "projects-grid", id "projects-grid", attribute "data-api-base" model.config.site.forgeApiBase ]
-            (List.map (viewProjectCard model.nowMs) model.projects)
-        ]
-
-
-viewProjectCard : Int -> Project -> Html Msg
-viewProjectCard nowMs proj =
-    let
-        primaryUrl =
-            if String.isEmpty proj.url then
-                proj.repoUrl
-
-            else
-                safeHref proj.url proj.repoUrl
-
-        ext =
-            isExternalUrl primaryUrl
-
-        extAttrs =
-            if ext then
-                [ target "_blank", rel "noopener noreferrer" ]
-
-            else
-                []
-
-        repoExtAttrs =
-            if isExternalUrl proj.repoUrl then
-                [ target "_blank", rel "noopener noreferrer" ]
-
-            else
-                []
-
-        ctaText =
-            proj.cta
-                ++ (if ext then
-                        " \u{2197}"
-
-                    else
-                        " \u{2192}"
-                   )
-    in
-    article [ class "project-card", attribute "data-repo" proj.repo ]
-        [ div [ class "card-top" ]
-            [ div [ class "card-heading" ]
-                [ a ([ class "card-title", href primaryUrl ] ++ extAttrs) [ text proj.title ]
-                , a ([ class "card-repo", href proj.repoUrl ] ++ repoExtAttrs) [ text proj.repo ]
-                ]
-            , a ([ class "card-cta", href primaryUrl ] ++ extAttrs) [ text ctaText ]
-            ]
-        , p [ class "card-desc" ] [ text proj.description ]
-        , div [ class "card-foot" ]
-            [ viewLangBar proj.languages
-            , div [ class "card-meta" ]
-                [ viewCardLangList proj.languages
-                , viewCardStats nowMs proj
-                ]
-            ]
-        ]
-
-
-viewLangBar : List LangStat -> Html msg
-viewLangBar langs =
-    let
-        total =
-            List.foldl (\item acc -> acc + item.bytes) 0 langs
-
-        visible =
-            if total <= 0 then
-                []
-
-            else
-                let
-                    filtered =
-                        langs
-                            |> List.filter (\item -> (toFloat item.bytes / toFloat total) >= 0.02)
-                            |> List.take 5
-                in
-                if List.isEmpty filtered then
-                    List.take 1 langs
-
-                else
-                    filtered
-
-        visibleTotal =
-            List.foldl (\item acc -> acc + item.bytes) 0 visible
-    in
-    div [ class "lang-bar", attribute "aria-hidden" "true" ]
-        (if visibleTotal <= 0 then
-            []
-
-         else
-            List.map
-                (\item ->
-                    let
-                        widthPct =
-                            String.fromFloat (toFloat (round ((toFloat item.bytes / toFloat visibleTotal) * 10000)) / 100) ++ "%"
-
-                        segTitle =
-                            if item.pct > 0 then
-                                item.name ++ " " ++ String.fromInt item.pct ++ "%"
-
-                            else
-                                item.name
-                    in
-                    span
-                        [ class "lang-seg"
-                        , style "width" widthPct
-                        , style "background" item.color
-                        , title segTitle
-                        ]
-                        []
-                )
-                visible
-        )
-
-
-viewCardLangList : List LangStat -> Html msg
-viewCardLangList langs =
-    let
-        topTwo =
-            langs
-                |> List.take 2
-                |> List.indexedMap Tuple.pair
-                |> List.filter (\( idx, item ) -> idx == 0 || item.pct >= 5)
-                |> List.map Tuple.second
-    in
-    div [ class "lang-list" ]
-        (List.map
-            (\item ->
-                let
-                    lbl =
-                        if item.pct > 0 then
-                            item.name ++ " " ++ String.fromInt item.pct ++ "%"
-
-                        else
-                            item.name
-                in
-                span [ class "lang-item" ]
-                    [ span [ class "lang-dot", style "background" item.color ] []
-                    , text lbl
-                    ]
-            )
-            topTwo
-        )
-
-
-viewCardStats : Int -> Project -> Html msg
-viewCardStats nowMs proj =
-    let
-        parts =
-            formatStatParts nowMs proj
-    in
-    div [ class "repo-stats" ]
-        (parts
-            |> List.indexedMap
-                (\i part ->
-                    if i == 0 then
-                        [ span [] [ text part ] ]
-
-                    else
-                        [ span [ class "stat-sep" ] [ text "\u{00B7}" ]
-                        , span [] [ text part ]
-                        ]
-                )
-            |> List.concat
-        )
 
 
 viewContactSection : Model -> String -> Html Msg
@@ -794,20 +575,6 @@ placeholderForModel model =
 
                 else
                     "whois " ++ model.config.finger.user
-
-            projectExamples =
-                if List.isEmpty model.projects then
-                    []
-
-                else
-                    let
-                        ( _, secondSlug, lastSlug ) =
-                            projectSlugHints model.projects
-                    in
-                    [ "ls " ++ lastSlug
-                    , "cd projects"
-                    , "cat " ++ secondSlug
-                    ]
         in
         "try: "
             ++ String.join ", "
@@ -817,14 +584,13 @@ placeholderForModel model =
                  , "whoami"
                  , "ls"
                  ]
-                    ++ projectExamples
                     ++ [ "clear"
                        , "reset"
                        ]
                 )
 
     else
-        "type 'mail' to send a message, or 'help'\u{2026}"
+        "type 'mail' to send a message, or 'help'…"
 
 
 keyDecoder : Decoder ( Msg, Bool )
@@ -837,10 +603,14 @@ keyDecoder =
 
                 intercept =
                     isCtrlL
-                        || key == "Tab"
-                        || key == "Escape"
-                        || key == "ArrowUp"
-                        || key == "ArrowDown"
+                        || key
+                        == "Tab"
+                        || key
+                        == "Escape"
+                        || key
+                        == "ArrowUp"
+                        || key
+                        == "ArrowDown"
             in
             ( KeyPressed key isCtrlL, intercept )
         )
@@ -890,7 +660,7 @@ viewPromptRow model =
             , span [ class "prompt-dim" ] [ text "@" ]
             , span [ class "prompt-host" ] [ text site.promptHost ]
             , span [ class "prompt-dim" ] [ text ":" ]
-            , span [ class "prompt-dir" ] [ text (cwdPromptDir model.cwd) ]
+            , span [ class "prompt-dir" ] [ text "~" ]
             , span [ class "prompt-sigil" ] [ text "$" ]
             ]
         , div [ class "term-input-wrap" ]

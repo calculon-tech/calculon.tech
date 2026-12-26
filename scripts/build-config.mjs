@@ -35,22 +35,6 @@ for (const key of ["site", "finger", "contact"]) {
   }
 }
 
-if (!Array.isArray(cfg.projects)) {
-  fail('"projects" must be an array');
-}
-
-cfg.projects.forEach((proj, idx) => {
-  if (!proj || typeof proj !== "object" || Array.isArray(proj)) {
-    fail(`projects[${idx}] must be an object`);
-  }
-  if (typeof proj.gitUrl !== "string" || !proj.gitUrl.trim()) {
-    fail(`projects[${idx}].gitUrl must be a non-empty string`);
-  }
-  if (proj.forge !== undefined && !["forgejo", "github", "generic"].includes(proj.forge)) {
-    fail(`projects[${idx}].forge must be "forgejo", "github", or "generic"`);
-  }
-});
-
 if (!Array.isArray(cfg.startupCommands) || !cfg.startupCommands.every((c) => typeof c === "string")) {
   fail('"startupCommands" must be an array of strings');
 }
