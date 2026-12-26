@@ -1383,3 +1383,62 @@
   --err: #eb7860;
   --grain: 0.018;
 }
+
+
+/* Mailing list signup inside .contact-card */
+.contact-newsletter {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.contact-newsletter-label {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-subtle);
+}
+
+.contact-newsletter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.contact-newsletter-input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 0.48rem 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.contact-newsletter-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.contact-newsletter-submit:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.contact-newsletter-feedback {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.contact-newsletter-feedback:empty {
+  display: none;
+}

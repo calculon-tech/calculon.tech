@@ -614,8 +614,50 @@ viewContactSection model cmdText =
             ]
         , div [ class "contact-card" ]
             (leadNodes
-                ++ [ div [ class "contact-row" ] (emailGroupNodes ++ linkNavNodes) ]
+                ++ [ div [ class "contact-row" ] (emailGroupNodes ++ linkNavNodes)
+                   , viewNewsletterForm
+                   ]
             )
+        ]
+
+
+viewNewsletterForm : Html msg
+viewNewsletterForm =
+    form
+        [ class "contact-newsletter"
+        , Attr.action "https://listmonk.calculon.tech/api/site-subscription"
+        , Attr.method "post"
+        , attribute "data-site-signup" ""
+        , attribute "aria-label" "Mailing list signup"
+        ]
+        [ label [ class "contact-newsletter-label", Attr.for "calculon-newsletter-email" ]
+            [ text "Mailing list" ]
+        , div [ class "contact-newsletter-row" ]
+            [ input
+                [ id "calculon-newsletter-email"
+                , class "contact-newsletter-input"
+                , type_ "email"
+                , name "email"
+                , attribute "autocomplete" "email"
+                , Attr.required True
+                , placeholder "you@example.com"
+                ]
+                []
+            , button
+                [ type_ "submit"
+                , class "copy-btn contact-newsletter-submit"
+                , Attr.disabled True
+                ]
+                [ text "Subscribe" ]
+            ]
+        , div [ class "contact-newsletter-feedback", attribute "data-signup-challenge" "" ] []
+        , p
+            [ class "contact-newsletter-feedback"
+            , attribute "data-signup-status" ""
+            , attribute "role" "status"
+            , attribute "aria-live" "polite"
+            ]
+            []
         ]
 
 

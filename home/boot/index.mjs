@@ -154,6 +154,25 @@ function boot() {
       focusPromptInput(true);
     }
   });
+
+  // Load Listmonk's Turnstile signup handler once Elm mounts the newsletter form.
+  (function mountSiteSignup() {
+    let loaded = false;
+    function attach() {
+      if (loaded || !document.querySelector("form[data-site-signup]")) return false;
+      loaded = true;
+      const script = document.createElement("script");
+      script.src = "https://listmonk.calculon.tech/site-signup.js";
+      document.head.appendChild(script);
+      return true;
+    }
+    if (!attach() && typeof MutationObserver === "function") {
+      const obs = new MutationObserver(function () {
+        if (attach()) obs.disconnect();
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+    }
+  })();
 }
 
 boot();
