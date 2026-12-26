@@ -31,7 +31,7 @@
     "emailUser": "ab",
     "emailDomain": "calculon.tech",
     "links": [
-      { "id": "blog", "label": "Blog", "url": "https://coredump.blog" },
+      { "id": "blog", "label": "Blog", "url": "https://ananthb.github.io" },
       { "id": "github", "label": "GitHub", "url": "https://github.com/ananthb" },
       { "id": "linkedin", "label": "LinkedIn", "url": "https://www.linkedin.com/in/ananth-bh" }
     ]
