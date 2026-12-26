@@ -3,19 +3,15 @@ module SiteConfig exposing
     , ContactConfig
     , ContactLink
     , FingerConfig
-    , GitForge(..)
-    , GitProjectConfig
     , SiteConfig
     , SiteMeta
     , StatusLink
     , decodeConfig
     , defaultConfig
     , fingerIntroPlain
-    , parseGitUrl
     )
 
 import Json.Decode as Decode exposing (Decoder)
-import Url
 
 
 type alias StatusLink =
@@ -69,34 +65,10 @@ type alias ContactConfig =
     }
 
 
-type GitForge
-    = Forgejo { origin : String, owner : String, repo : String, isSameOrigin : Bool }
-    | GitHub { owner : String, repo : String }
-    | GenericGit { url : String, slug : String }
-
-
-type alias GitProjectConfig =
-    { gitUrl : String
-    , forge : GitForge
-    , slug : String
-    , title : String
-    , repo : String
-    , repoUrl : String
-    , cloneUrl : String
-    , url : String
-    , cta : String
-    , hasCustomCta : Bool
-    , description : String
-    , readmeSummary : String
-    , primaryLang : String
-    }
-
-
 type alias SiteConfig =
     { site : SiteMeta
     , finger : FingerConfig
     , contact : ContactConfig
-    , projects : List GitProjectConfig
     , startupCommands : List String
     }
 
@@ -141,7 +113,6 @@ defaultConfig =
     { site = defaultSiteMeta
     , finger = defaultFingerConfig
     , contact = defaultContactConfig
-    , projects = []
     , startupCommands = [ "help" ]
     }
 
@@ -151,19 +122,18 @@ fingerIntroPlain finger =
     finger.introPrefix ++ finger.introName ++ finger.introSuffix
 
 
-decodeConfig : String -> Decode.Value -> SiteConfig
-decodeConfig siteOrigin rawValue =
-    Decode.decodeValue (configDecoder siteOrigin) rawValue
+decodeConfig : Decode.Value -> SiteConfig
+decodeConfig rawValue =
+    Decode.decodeValue configDecoder rawValue
         |> Result.withDefault defaultConfig
 
 
-configDecoder : String -> Decoder SiteConfig
-configDecoder siteOrigin =
-    Decode.map5 SiteConfig
+configDecoder : Decoder SiteConfig
+configDecoder =
+    Decode.map4 SiteConfig
         (optionalField "site" siteMetaDecoder defaultSiteMeta)
         (optionalField "finger" fingerDecoder defaultFingerConfig)
         (optionalField "contact" contactDecoder defaultContactConfig)
-        (optionalField "projects" (Decode.list (projectDecoder siteOrigin)) [])
         (optionalField "startupCommands" (Decode.list Decode.string) [ "help" ])
 
 
@@ -296,20 +266,6 @@ contactDecoder =
         (optionalField "links" (Decode.list contactLinkDecoder) [])
 
 
-projectDecoder : String -> Decoder GitProjectConfig
-projectDecoder siteOrigin =
-    Decode.succeed (buildGitProject siteOrigin)
-        |> andMap (Decode.field "gitUrl" Decode.string)
-        |> andMap (optionalMaybeString "forge")
-        |> andMap (optionalMaybeString "slug")
-        |> andMap (optionalMaybeString "title")
-        |> andMap (optionalMaybeString "url")
-        |> andMap (optionalMaybeString "cta")
-        |> andMap (optionalMaybeString "description")
-        |> andMap (optionalMaybeString "readmeSummary")
-        |> andMap (optionalMaybeString "primaryLang")
-
-
 andMap : Decoder a -> Decoder (a -> b) -> Decoder b
 andMap =
     Decode.map2 (|>)
@@ -326,364 +282,3 @@ fallbackIfBlank fallback raw =
 
     else
         t
-
-
-buildGitProject :
-    String
-    -> String
-    -> Maybe String
-    -> Maybe String
-    -> Maybe String
-    -> Maybe String
-    -> Maybe String
-    -> Maybe String
-    -> Maybe String
-    -> Maybe String
-    -> GitProjectConfig
-buildGitProject siteOrigin rawGitUrl maybeForge maybeSlug maybeTitle maybeUrl maybeCta maybeDesc maybeReadme maybePrimaryLang =
-    let
-        trimmedGitUrl =
-            String.trim rawGitUrl
-
-        forge =
-            parseGitUrl siteOrigin maybeForge trimmedGitUrl
-
-        derivedSlug =
-            case forge of
-                Forgejo info ->
-                    info.repo
-
-                GitHub info ->
-                    info.repo
-
-                GenericGit info ->
-                    info.slug
-
-        slug =
-            Maybe.withDefault derivedSlug maybeSlug
-
-        title =
-            Maybe.withDefault (titleFromSlug slug) maybeTitle
-
-        repo =
-            case forge of
-                Forgejo info ->
-                    info.owner ++ "/" ++ info.repo
-
-                GitHub info ->
-                    info.owner ++ "/" ++ info.repo
-
-                GenericGit info ->
-                    displayRepoFromUrl info.url info.slug
-
-        repoUrl =
-            case forge of
-                Forgejo info ->
-                    if info.isSameOrigin then
-                        "/" ++ info.owner ++ "/" ++ info.repo
-
-                    else
-                        info.origin ++ "/" ++ info.owner ++ "/" ++ info.repo
-
-                GitHub info ->
-                    "https://github.com/" ++ info.owner ++ "/" ++ info.repo
-
-                GenericGit info ->
-                    stripGitSuffix (stripTrailingSlashes info.url)
-
-        cloneUrl =
-            case forge of
-                Forgejo info ->
-                    if info.isSameOrigin then
-                        if String.startsWith "http://" trimmedGitUrl || String.startsWith "https://" trimmedGitUrl then
-                            ensureGitSuffix (stripTrailingSlashes trimmedGitUrl)
-
-                        else
-                            let
-                                cleanOrigin =
-                                    stripTrailingSlashes (String.trim siteOrigin)
-                            in
-                            if String.isEmpty cleanOrigin then
-                                "/" ++ info.owner ++ "/" ++ info.repo ++ ".git"
-
-                            else
-                                cleanOrigin ++ "/" ++ info.owner ++ "/" ++ info.repo ++ ".git"
-
-                    else
-                        info.origin ++ "/" ++ info.owner ++ "/" ++ info.repo ++ ".git"
-
-                GitHub info ->
-                    "https://github.com/" ++ info.owner ++ "/" ++ info.repo ++ ".git"
-
-                GenericGit info ->
-                    info.url
-
-        url =
-            Maybe.withDefault "" maybeUrl
-
-        ( cta, hasCustomCta ) =
-            case maybeCta of
-                Just customCta ->
-                    ( customCta, True )
-
-                Nothing ->
-                    if String.isEmpty url then
-                        ( "Source", False )
-
-                    else
-                        ( "Live", False )
-    in
-    { gitUrl = trimmedGitUrl
-    , forge = forge
-    , slug = slug
-    , title = title
-    , repo = repo
-    , repoUrl = repoUrl
-    , cloneUrl = cloneUrl
-    , url = url
-    , cta = cta
-    , hasCustomCta = hasCustomCta
-    , description = Maybe.withDefault "" maybeDesc
-    , readmeSummary = Maybe.withDefault "" maybeReadme
-    , primaryLang = Maybe.withDefault "" maybePrimaryLang
-    }
-
-
-parseGitUrl : String -> Maybe String -> String -> GitForge
-parseGitUrl siteOrigin maybeForge rawGitUrl =
-    let
-        trimmed =
-            String.trim rawGitUrl
-
-        cleaned =
-            trimmed
-                |> stripTrailingSlashes
-                |> stripGitSuffix
-                |> stripTrailingSlashes
-
-        hint =
-            Maybe.map (String.toLower << String.trim) maybeForge
-
-        genericFallback =
-            GenericGit
-                { url = trimmed
-                , slug = deriveSlugFromUrl cleaned
-                }
-    in
-    if hint == Just "generic" then
-        genericFallback
-
-    else if String.startsWith "/" cleaned && not (String.startsWith "//" cleaned) then
-        case pathSegments cleaned of
-            [ owner, repo ] ->
-                if hint == Just "github" then
-                    GitHub { owner = owner, repo = repo }
-
-                else
-                    Forgejo
-                        { origin = ""
-                        , owner = owner
-                        , repo = repo
-                        , isSameOrigin = True
-                        }
-
-            _ ->
-                genericFallback
-
-    else
-        case Url.fromString cleaned of
-            Nothing ->
-                genericFallback
-
-            Just parsed ->
-                let
-                    origin =
-                        urlOrigin parsed
-
-                    hostLower =
-                        String.toLower parsed.host
-
-                    isSame =
-                        sameOrigin origin siteOrigin
-                in
-                case pathSegments parsed.path of
-                    [ owner, repo ] ->
-                        case hint of
-                            Just "github" ->
-                                GitHub { owner = owner, repo = repo }
-
-                            Just "forgejo" ->
-                                Forgejo
-                                    { origin =
-                                        if isSame then
-                                            ""
-
-                                        else
-                                            origin
-                                    , owner = owner
-                                    , repo = repo
-                                    , isSameOrigin = isSame
-                                    }
-
-                            _ ->
-                                if hostLower == "github.com" then
-                                    GitHub { owner = owner, repo = repo }
-
-                                else if isSame then
-                                    Forgejo
-                                        { origin = ""
-                                        , owner = owner
-                                        , repo = repo
-                                        , isSameOrigin = True
-                                        }
-
-                                else if String.startsWith "~" owner then
-                                    -- SourceHut-style ~user paths are not Forgejo/Gitea APIs.
-                                    genericFallback
-
-                                else
-                                    Forgejo
-                                        { origin = origin
-                                        , owner = owner
-                                        , repo = repo
-                                        , isSameOrigin = False
-                                        }
-
-                    _ ->
-                        genericFallback
-
-
-urlOrigin : Url.Url -> String
-urlOrigin parsed =
-    let
-        proto =
-            case parsed.protocol of
-                Url.Http ->
-                    "http://"
-
-                Url.Https ->
-                    "https://"
-
-        portStr =
-            case parsed.port_ of
-                Just p ->
-                    ":" ++ String.fromInt p
-
-                Nothing ->
-                    ""
-    in
-    proto ++ String.toLower parsed.host ++ portStr
-
-
-sameOrigin : String -> String -> Bool
-sameOrigin a b =
-    case ( Url.fromString (String.trim a), Url.fromString (String.trim b) ) of
-        ( Just ua, Just ub ) ->
-            urlOrigin ua == urlOrigin ub
-
-        _ ->
-            False
-
-
-pathSegments : String -> List String
-pathSegments path =
-    path
-        |> String.split "/"
-        |> List.filter (not << String.isEmpty)
-
-
-stripTrailingSlashes : String -> String
-stripTrailingSlashes str =
-    if String.endsWith "/" str && String.length str > 1 then
-        stripTrailingSlashes (String.dropRight 1 str)
-
-    else
-        str
-
-
-stripGitSuffix : String -> String
-stripGitSuffix str =
-    if String.endsWith ".git" (String.toLower str) then
-        String.dropRight 4 str
-
-    else
-        str
-
-
-ensureGitSuffix : String -> String
-ensureGitSuffix str =
-    if String.endsWith ".git" (String.toLower str) then
-        str
-
-    else
-        str ++ ".git"
-
-
-deriveSlugFromUrl : String -> String
-deriveSlugFromUrl cleaned =
-    let
-        -- Split on both '/' and ':' to handle SCP-style git@host:owner/repo URLs.
-        parts =
-            cleaned
-                |> String.replace ":" "/"
-                |> String.split "/"
-                |> List.filter (not << String.isEmpty)
-    in
-    parts
-        |> List.reverse
-        |> List.head
-        |> Maybe.map stripGitSuffix
-        |> Maybe.andThen nonEmptyTrimmed
-        |> Maybe.withDefault "project"
-
-
-displayRepoFromUrl : String -> String -> String
-displayRepoFromUrl rawUrl fallbackSlug =
-    let
-        cleaned =
-            rawUrl
-                |> String.trim
-                |> stripTrailingSlashes
-                |> stripGitSuffix
-    in
-    case Url.fromString cleaned of
-        Just parsed ->
-            let
-                segs =
-                    pathSegments parsed.path
-            in
-            if List.isEmpty segs then
-                parsed.host
-
-            else
-                parsed.host ++ "/" ++ String.join "/" segs
-
-        Nothing ->
-            fallbackSlug
-
-
-titleFromSlug : String -> String
-titleFromSlug slug =
-    let
-        words =
-            slug
-                |> String.replace "_" "-"
-                |> String.split "-"
-                |> List.filter (not << String.isEmpty)
-                |> List.map capitalizeWord
-    in
-    if List.isEmpty words then
-        "Project"
-
-    else
-        String.join " " words
-
-
-capitalizeWord : String -> String
-capitalizeWord word =
-    case String.uncons word of
-        Just ( first, rest ) ->
-            String.cons (Char.toUpper first) rest
-
-        Nothing ->
-            ""

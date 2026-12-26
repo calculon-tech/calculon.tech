@@ -31,37 +31,13 @@
     "emailUser": "ab",
     "emailDomain": "calculon.tech",
     "links": [
-      { "id": "blog", "label": "Blog", "url": "https://coredump.blog" },
+      { "id": "blog", "label": "Blog", "url": "https://ananthb.github.io" },
       { "id": "github", "label": "GitHub", "url": "https://github.com/ananthb" },
       { "id": "linkedin", "label": "LinkedIn", "url": "https://www.linkedin.com/in/ananth-bh" }
     ]
   },
-  "projects": [
-    {
-      "gitUrl": "https://calculon.tech/ananthb/replybots",
-      "title": "replybots",
-      "url": "https://replybots.io",
-      "cta": "Live",
-      "primaryLang": "Rust"
-    },
-    {
-      "gitUrl": "https://calculon.tech/ananthb/cutout",
-      "title": "Cutout",
-      "url": "https://ananthb.github.io/cutout/",
-      "cta": "Docs",
-      "primaryLang": "Rust"
-    },
-    {
-      "gitUrl": "https://calculon.tech/ananthb/starla",
-      "title": "Starla",
-      "url": "https://ananthb.github.io/starla/",
-      "cta": "Docs",
-      "primaryLang": "Rust"
-    }
-  ],
   "startupCommands": [
     "whois ananth",
-    "cat contact.txt",
-    "ls projects/"
+    "cat contact.txt"
   ]
 }

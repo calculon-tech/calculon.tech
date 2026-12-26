@@ -180,8 +180,7 @@ export function readPinballFlags() {
 // Light / muted / secondary text passes through so the ball doesn't hit a solid wall.
 const PASSTHROUGH_SELECTOR = [
   ".prompt-ps1", ".term-prompt", ".prompt-user", ".prompt-host", ".prompt-dim", ".prompt-dir", ".prompt-sigil",
-  ".term-muted", ".hero-intro", ".contact-lead", ".card-desc", ".card-repo", ".card-foot",
-  ".repo-stats", ".lang-legend", ".browse-link", ".sep", ".term-prompt-row"
+  ".term-muted", ".hero-intro", ".contact-lead", ".sep", ".term-prompt-row"
 ].join(",");
 
 function scanTargets(bounds) {

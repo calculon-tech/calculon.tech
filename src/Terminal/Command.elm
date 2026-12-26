@@ -3,15 +3,12 @@ module Terminal.Command exposing
     , executeCommand
     )
 
-import Api exposing (fetchGitLogCmd)
 import Format
     exposing
         ( externalLinkInfo
-        , formatSlugList
         , openTargetHintList
         , openUsageText
         , parseShellArgs
-        , projectSlugHints
         )
 import Pinball
 import Ports
@@ -21,17 +18,14 @@ import Ports
         , sendScrollBottomCmd
         , sendScrollTopCmd
         )
-import SiteConfig exposing (SiteConfig)
 import Terminal.Boot exposing (finishBoot, scheduleBootTick)
-import Terminal.Vfs exposing (cwdFullPath, cwdPromptDir, findProjectByName, resolvePath)
+import Terminal.Vfs exposing (cwdFullPath, resolvePath)
 import Types
     exposing
         ( BootState(..)
-        , Cwd(..)
         , Model
         , Msg
         , OutputBody(..)
-        , Project
         , ResolvedTarget(..)
         , hasEmail
         , initialBootDelayMs
@@ -42,6 +36,7 @@ import Types
         , normalizedStartupCommands
         )
 import Url
+
 
 
 -- COMMAND EXECUTION
@@ -55,7 +50,7 @@ appendScrollEntry maybeCmd body model =
 
         entry =
             { id = entryId
-            , promptDir = cwdPromptDir model.cwd
+            , promptDir = "~"
             , cmdText = maybeCmd
             , body = body
             }
@@ -112,8 +107,8 @@ recordCommandHistory trimmed model =
     }
 
 
-resolveLsBody : Cwd -> Model -> List String -> OutputBody
-resolveLsBody cwd model args =
+resolveLsBody : Model -> List String -> OutputBody
+resolveLsBody model args =
     let
         pathArgs =
             List.filter (\a -> not (String.startsWith "-" a)) args
@@ -122,34 +117,12 @@ resolveLsBody cwd model args =
             List.head pathArgs |> Maybe.withDefault ""
     in
     if String.isEmpty targetArg then
-        case cwd of
-            HomeDir ->
-                OutLsHome
-
-            ProjectsDir ->
-                OutLsProjects
-
-            ProjectDir slug ->
-                case findProjectByName model.projects slug of
-                    Just proj ->
-                        OutProjectDetail proj True
-
-                    Nothing ->
-                        OutLsProjects
+        OutLsHome
 
     else
-        case resolvePath model.config cwd model.projects targetArg of
+        case resolvePath model.config targetArg of
             TargetHome ->
                 OutLsHome
-
-            TargetProjectsDir ->
-                OutLsProjects
-
-            TargetProject proj ->
-                OutProjectDetail proj True
-
-            TargetProjectReadme proj ->
-                OutLsSingleFile ("projects/" ++ proj.slug ++ "/README.md")
 
             TargetAbout ->
                 OutLsSingleFile "about.txt"
@@ -161,44 +134,24 @@ resolveLsBody cwd model args =
                 OutError ("ls: cannot access '" ++ raw ++ "': No such file or directory")
 
 
-resolveCatBody : Cwd -> Model -> String -> OutputBody
-resolveCatBody cwd model argStr =
+resolveCatBody : Model -> String -> OutputBody
+resolveCatBody model argStr =
     if String.isEmpty argStr then
         OutAsciiCat
 
     else
-        case resolvePath model.config cwd model.projects argStr of
+        case resolvePath model.config argStr of
             TargetAbout ->
                 OutBio
 
             TargetContact ->
                 OutContact False
 
-            TargetProject proj ->
-                OutProjectDetail proj True
-
-            TargetProjectReadme proj ->
-                OutProjectDetail proj True
-
             TargetHome ->
                 OutError ("cat: " ++ argStr ++ ": Is a directory")
 
-            TargetProjectsDir ->
-                OutError ("cat: " ++ argStr ++ ": Is a directory \u{2014} try 'ls projects'")
-
             TargetNotFound raw ->
-                let
-                    ( _, secondSlug, _ ) =
-                        projectSlugHints model.projects
-
-                    projTip =
-                        if List.isEmpty model.projects then
-                            "cat about.txt or cat contact.txt"
-
-                        else
-                            "cat " ++ secondSlug ++ ", cat about.txt, or cat contact.txt"
-                in
-                OutError ("cat: " ++ raw ++ ": No such file or directory \u{2014} try: " ++ projTip)
+                OutError ("cat: " ++ raw ++ ": No such file or directory. Try cat about.txt or cat contact.txt")
 
 
 evalStartupOutput : Model -> String -> List String -> String -> OutputBody
@@ -214,7 +167,7 @@ evalStartupOutput model cmd args argStr =
             OutWhoami
 
         "pwd" ->
-            OutPwd (cwdFullPath model.config.site HomeDir)
+            OutPwd (cwdFullPath model.config.site)
 
         "mail" ->
             OutContact False
@@ -223,34 +176,16 @@ evalStartupOutput model cmd args argStr =
             OutContact False
 
         "ls" ->
-            resolveLsBody HomeDir model args
+            resolveLsBody model args
 
         "cat" ->
-            resolveCatBody HomeDir model argStr
+            resolveCatBody model argStr
 
         "git" ->
-            case args of
-                [] ->
-                    OutGitHelp
-
-                subRaw :: rest ->
-                    case String.toLower subRaw of
-                        "status" ->
-                            OutGitStatus
-
-                        "clone" ->
-                            case resolveGitProject model.config HomeDir model.projects (String.join " " rest) of
-                                Just proj ->
-                                    OutGitClone proj
-
-                                Nothing ->
-                                    OutGitHelp
-
-                        _ ->
-                            OutGitHelp
+            gitOutput args
 
         _ ->
-            OutError ("command not found: " ++ cmd ++ " \u{2014} try 'help'")
+            OutError ("command not found: " ++ cmd ++ " — try 'help'")
 
 
 executeCommand : String -> Bool -> Model -> ( Model, Cmd Msg )
@@ -313,7 +248,6 @@ executeCommand rawInput recordHist model =
                 if modelWithHist.reducedMotion || List.isEmpty startupCmds then
                     ( { modelWithHist
                         | isCleared = False
-                        , cwd = HomeDir
                         , scrollback = []
                         , bootState = BootDone
                         , bootRunId = newRunId
@@ -324,7 +258,6 @@ executeCommand rawInput recordHist model =
                 else
                     ( { modelWithHist
                         | isCleared = False
-                        , cwd = HomeDir
                         , scrollback = []
                         , isFocused = False
                         , bootState = BootTyping { runId = newRunId, cmdIndex = 0, charCount = 0 }
@@ -395,7 +328,7 @@ executeCommand rawInput recordHist model =
             "pwd" ->
                 let
                     ( m2, _ ) =
-                        appendScrollEntry (Just trimmed) (OutPwd (cwdFullPath modelWithHist.config.site modelWithHist.cwd)) modelWithHist
+                        appendScrollEntry (Just trimmed) (OutPwd (cwdFullPath modelWithHist.config.site)) modelWithHist
                 in
                 ( m2, sendScrollBottomCmd )
 
@@ -418,21 +351,14 @@ executeCommand rawInput recordHist model =
             "ls" ->
                 let
                     ( m2, _ ) =
-                        appendScrollEntry (Just trimmed) (resolveLsBody modelWithHist.cwd modelWithHist args) modelWithHist
-                in
-                ( m2, sendScrollBottomCmd )
-
-            "projects" ->
-                let
-                    ( m2, _ ) =
-                        appendScrollEntry (Just trimmed) OutLsProjects modelWithHist
+                        appendScrollEntry (Just trimmed) (resolveLsBody modelWithHist args) modelWithHist
                 in
                 ( m2, sendScrollBottomCmd )
 
             "cat" ->
                 let
                     ( m2, _ ) =
-                        appendScrollEntry (Just trimmed) (resolveCatBody modelWithHist.cwd modelWithHist argStr) modelWithHist
+                        appendScrollEntry (Just trimmed) (resolveCatBody modelWithHist argStr) modelWithHist
                 in
                 ( m2, sendScrollBottomCmd )
 
@@ -440,12 +366,16 @@ executeCommand rawInput recordHist model =
                 executeOpen trimmed argStr modelWithHist
 
             "git" ->
-                executeGit trimmed args modelWithHist
+                let
+                    ( m2, _ ) =
+                        appendScrollEntry (Just trimmed) (gitOutput args) modelWithHist
+                in
+                ( m2, sendScrollBottomCmd )
 
             _ ->
                 let
                     ( m2, _ ) =
-                        appendScrollEntry (Just trimmed) (OutError ("command not found: " ++ cmd ++ " \u{2014} try 'help'")) modelWithHist
+                        appendScrollEntry (Just trimmed) (OutError ("command not found: " ++ cmd ++ " — try 'help'")) modelWithHist
                 in
                 ( m2, sendScrollBottomCmd )
 
@@ -526,87 +456,40 @@ executeMail cmdName trimmed model =
 
 executeCd : String -> String -> Model -> ( Model, Cmd Msg )
 executeCd trimmed argStr model =
-    if String.isEmpty argStr || argStr == "~" || argStr == "~/" then
-        ( { model | cwd = HomeDir }, Cmd.none )
+    let
+        directoryError =
+            let
+                ( m2, _ ) =
+                    appendScrollEntry (Just trimmed) (OutError ("cd: not a directory: " ++ argStr)) model
+            in
+            ( m2, sendScrollBottomCmd )
+    in
+    case resolvePath model.config argStr of
+        TargetHome ->
+            ( model, Cmd.none )
 
-    else
-        case resolvePath model.config model.cwd model.projects argStr of
-            TargetHome ->
-                ( { model | cwd = HomeDir }, Cmd.none )
+        TargetAbout ->
+            directoryError
 
-            TargetProjectsDir ->
-                ( { model | cwd = ProjectsDir }, Cmd.none )
+        TargetContact ->
+            directoryError
 
-            TargetProject proj ->
-                ( { model | cwd = ProjectDir proj.slug }, Cmd.none )
-
-            TargetProjectReadme _ ->
-                let
-                    ( m2, _ ) =
-                        appendScrollEntry (Just trimmed) (OutError ("cd: not a directory: " ++ argStr)) model
-                in
-                ( m2, sendScrollBottomCmd )
-
-            TargetAbout ->
-                let
-                    ( m2, _ ) =
-                        appendScrollEntry (Just trimmed) (OutError ("cd: not a directory: " ++ argStr)) model
-                in
-                ( m2, sendScrollBottomCmd )
-
-            TargetContact ->
-                let
-                    ( m2, _ ) =
-                        appendScrollEntry (Just trimmed) (OutError ("cd: not a directory: " ++ argStr)) model
-                in
-                ( m2, sendScrollBottomCmd )
-
-            TargetNotFound raw ->
-                let
-                    ( m2, _ ) =
-                        appendScrollEntry (Just trimmed) (OutError ("cd: no such file or directory: " ++ raw)) model
-                in
-                ( m2, sendScrollBottomCmd )
+        TargetNotFound raw ->
+            let
+                ( m2, _ ) =
+                    appendScrollEntry (Just trimmed) (OutError ("cd: no such file or directory: " ++ raw)) model
+            in
+            ( m2, sendScrollBottomCmd )
 
 
 executeOpen : String -> String -> Model -> ( Model, Cmd Msg )
 executeOpen trimmed argStr model =
     if String.isEmpty argStr then
-        case model.cwd of
-            ProjectDir slug ->
-                case findProjectByName model.projects slug of
-                    Just proj ->
-                        let
-                            dest =
-                                if String.isEmpty proj.url then
-                                    proj.repoUrl
-
-                                else
-                                    proj.url
-
-                            ( m2, _ ) =
-                                appendScrollEntry (Just trimmed) (OutOpen proj.title dest dest) model
-                        in
-                        ( m2
-                        , Cmd.batch
-                            [ sendOpenUrlCmd dest
-                            , sendScrollBottomCmd
-                            ]
-                        )
-
-                    Nothing ->
-                        let
-                            ( m2, _ ) =
-                                appendScrollEntry (Just trimmed) (OutError (openUsageText model.config)) model
-                        in
-                        ( m2, sendScrollBottomCmd )
-
-            _ ->
-                let
-                    ( m2, _ ) =
-                        appendScrollEntry (Just trimmed) (OutError (openUsageText model.config)) model
-                in
-                ( m2, sendScrollBottomCmd )
+        let
+            ( m2, _ ) =
+                appendScrollEntry (Just trimmed) (OutError (openUsageText model.config)) model
+        in
+        ( m2, sendScrollBottomCmd )
 
     else
         let
@@ -654,38 +537,7 @@ executeOpen trimmed argStr model =
                     )
 
                 Nothing ->
-                    case resolvePath model.config model.cwd model.projects argStr of
-                        TargetProject proj ->
-                            let
-                                dest =
-                                    if String.isEmpty proj.url then
-                                        proj.repoUrl
-
-                                    else
-                                        proj.url
-
-                                ( m2, _ ) =
-                                    appendScrollEntry (Just trimmed) (OutOpen proj.title dest dest) model
-                            in
-                            ( m2
-                            , Cmd.batch
-                                [ sendOpenUrlCmd dest
-                                , sendScrollBottomCmd
-                                ]
-                            )
-
-                        TargetProjectReadme proj ->
-                            let
-                                ( m2, _ ) =
-                                    appendScrollEntry (Just trimmed) (OutOpen proj.title proj.repoUrl proj.repoUrl) model
-                            in
-                            ( m2
-                            , Cmd.batch
-                                [ sendOpenUrlCmd proj.repoUrl
-                                , sendScrollBottomCmd
-                                ]
-                            )
-
+                    case resolvePath model.config argStr of
                         TargetContact ->
                             if hasEmail model.config then
                                 let
@@ -715,170 +567,16 @@ executeOpen trimmed argStr model =
                         _ ->
                             let
                                 ( m2, _ ) =
-                                    appendScrollEntry (Just trimmed) (OutError ("open: unknown target '" ++ argStr ++ "' \u{2014} try " ++ openTargetHintList model.config)) model
+                                    appendScrollEntry (Just trimmed) (OutError ("open: unknown target '" ++ argStr ++ "' — try " ++ openTargetHintList model.config)) model
                             in
                             ( m2, sendScrollBottomCmd )
 
 
-resolveGitProject : SiteConfig -> Cwd -> List Project -> String -> Maybe Project
-resolveGitProject cfg cwd projects targetArg =
-    if String.isEmpty (String.trim targetArg) then
-        case cwd of
-            ProjectDir slug ->
-                findProjectByName projects slug
-
-            _ ->
-                Nothing
-
-    else
-        case resolvePath cfg cwd projects targetArg of
-            TargetProject p ->
-                Just p
-
-            TargetProjectReadme p ->
-                Just p
-
-            _ ->
-                Nothing
-
-
-executeGit : String -> List String -> Model -> ( Model, Cmd Msg )
-executeGit trimmed args model =
-    let
-        ( firstSlug, secondSlug, lastSlug ) =
-            projectSlugHints model.projects
-    in
+gitOutput : List String -> OutputBody
+gitOutput args =
     case args of
-        [] ->
-            let
-                ( m2, _ ) =
-                    appendScrollEntry (Just trimmed) OutGitHelp model
-            in
-            ( m2, sendScrollBottomCmd )
+        [ "status" ] ->
+            OutGitStatus
 
-        subRaw :: rest ->
-            let
-                sub =
-                    String.toLower subRaw
-
-                targetArg =
-                    String.join " " rest
-            in
-            if sub == "status" then
-                let
-                    ( m2, _ ) =
-                        appendScrollEntry (Just trimmed) OutGitStatus model
-                in
-                ( m2, sendScrollBottomCmd )
-
-            else if sub == "log" then
-                case resolveGitProject model.config model.cwd model.projects targetArg of
-                    Just proj ->
-                        let
-                            ( m2, entryId ) =
-                                appendScrollEntry (Just trimmed) (OutGitLogLoading proj.repo) model
-                        in
-                        case fetchGitLogCmd model.config.site.forgeApiBase entryId proj of
-                            Just logCmd ->
-                                ( m2
-                                , Cmd.batch
-                                    [ logCmd
-                                    , sendScrollBottomCmd
-                                    ]
-                                )
-
-                            Nothing ->
-                                let
-                                    ( m3, _ ) =
-                                        appendScrollEntry (Just trimmed) (OutGitLogUnsupported proj.repo proj.repoUrl) model
-                                in
-                                ( m3, sendScrollBottomCmd )
-
-                    Nothing ->
-                        if String.isEmpty (String.trim targetArg) then
-                            let
-                                ( m2, _ ) =
-                                    appendScrollEntry (Just trimmed) (OutError ("usage: git log <project> (e.g. git log " ++ firstSlug ++ ")")) model
-                            in
-                            ( m2, sendScrollBottomCmd )
-
-                        else
-                            let
-                                ( m2, _ ) =
-                                    appendScrollEntry (Just trimmed) (OutError ("git log: unknown project '" ++ targetArg ++ "' \u{2014} try " ++ formatSlugList model.projects)) model
-                            in
-                            ( m2, sendScrollBottomCmd )
-
-            else if sub == "clone" then
-                case resolveGitProject model.config model.cwd model.projects targetArg of
-                    Just proj ->
-                        let
-                            ( m2, _ ) =
-                                appendScrollEntry (Just trimmed) (OutGitClone proj) model
-                        in
-                        ( m2, sendScrollBottomCmd )
-
-                    Nothing ->
-                        if String.isEmpty (String.trim targetArg) then
-                            let
-                                ( m2, _ ) =
-                                    appendScrollEntry (Just trimmed) (OutError ("usage: git clone <project> (e.g. git clone " ++ secondSlug ++ ")")) model
-                            in
-                            ( m2, sendScrollBottomCmd )
-
-                        else
-                            let
-                                ( m2, _ ) =
-                                    appendScrollEntry (Just trimmed) (OutError ("git clone: unknown project '" ++ targetArg ++ "' \u{2014} try " ++ formatSlugList model.projects)) model
-                            in
-                            ( m2, sendScrollBottomCmd )
-
-            else if sub == "open" || sub == "repo" then
-                case resolveGitProject model.config model.cwd model.projects targetArg of
-                    Just proj ->
-                        let
-                            ( m2, _ ) =
-                                appendScrollEntry (Just trimmed) (OutOpen proj.repo proj.repoUrl proj.repo) model
-                        in
-                        ( m2
-                        , Cmd.batch
-                            [ sendOpenUrlCmd proj.repoUrl
-                            , sendScrollBottomCmd
-                            ]
-                        )
-
-                    Nothing ->
-                        if String.isEmpty (String.trim targetArg) then
-                            let
-                                ( m2, _ ) =
-                                    appendScrollEntry (Just trimmed) (OutError ("usage: git " ++ sub ++ " <project> (e.g. git " ++ sub ++ " " ++ lastSlug ++ ")")) model
-                            in
-                            ( m2, sendScrollBottomCmd )
-
-                        else
-                            let
-                                ( m2, _ ) =
-                                    appendScrollEntry (Just trimmed) (OutError ("git: unknown command or project '" ++ String.join " " args ++ "' \u{2014} try 'git' for usage")) model
-                            in
-                            ( m2, sendScrollBottomCmd )
-
-            else
-                case resolveGitProject model.config model.cwd model.projects (String.join " " args) of
-                    Just proj ->
-                        let
-                            ( m2, _ ) =
-                                appendScrollEntry (Just trimmed) (OutOpen proj.repo proj.repoUrl proj.repo) model
-                        in
-                        ( m2
-                        , Cmd.batch
-                            [ sendOpenUrlCmd proj.repoUrl
-                            , sendScrollBottomCmd
-                            ]
-                        )
-
-                    Nothing ->
-                        let
-                            ( m2, _ ) =
-                                appendScrollEntry (Just trimmed) (OutError ("git: unknown command or project '" ++ String.join " " args ++ "' \u{2014} try 'git' for usage")) model
-                        in
-                        ( m2, sendScrollBottomCmd )
+        _ ->
+            OutGitHelp

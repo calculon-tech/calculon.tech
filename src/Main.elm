@@ -1,9 +1,7 @@
 module Main exposing (main)
 
-import Api exposing (fetchProjectCmds, fetchTotalRepos)
+import Api exposing (fetchTotalRepos)
 import Browser
-import Dict
-import Format exposing (normalizeLanguages, safeHref)
 import Pinball
 import Ports
     exposing
@@ -15,26 +13,21 @@ import Ports
         , shortcutPressed
         , typeChar
         )
-import SiteConfig exposing (GitForge(..))
-import Task
+import SiteConfig
 import Terminal.Boot exposing (advanceBoot, finishBoot, scheduleBootTick)
 import Terminal.Command exposing (executeCommand)
 import Terminal.Vfs exposing (handleTabComplete)
-import Time
 import Types
     exposing
         ( BootState(..)
-        , Cwd(..)
         , Flags
         , Model
         , Msg(..)
         , OutputBody(..)
-        , Project
         , ScrollEntry
         , initialBootDelayMs
         , maxInputLen
         , normalizedStartupCommands
-        , projectFromConfig
         )
 import View.Terminal exposing (viewViewport)
 
@@ -57,7 +50,7 @@ init : Flags -> ( Model, Cmd Msg )
 init flags =
     let
         cfg =
-            SiteConfig.decodeConfig flags.siteOrigin flags.config
+            SiteConfig.decodeConfig flags.config
 
         cleanVisitorInfo =
             if String.isEmpty (String.trim flags.visitorInfo) then
@@ -65,9 +58,6 @@ init flags =
 
             else
                 String.trim flags.visitorInfo
-
-        projs =
-            List.map projectFromConfig cfg.projects
 
         startupCmds =
             normalizedStartupCommands cfg
@@ -95,9 +85,6 @@ init flags =
     ( { config = cfg
       , reducedMotion = flags.reducedMotion
       , visitorInfo = cleanVisitorInfo
-      , nowMs = 0
-      , cwd = HomeDir
-      , projects = projs
       , totalRepos = Nothing
       , input = ""
       , isFocused = False
@@ -114,11 +101,9 @@ init flags =
       , pinball = initialPinball
       }
     , Cmd.batch
-        (Task.perform Tick Time.now
-            :: Cmd.map PinballMsg pinballInitCmd
+        (Cmd.map PinballMsg pinballInitCmd
             :: bootCmds
             ++ totalReposCmds
-            ++ List.concatMap (fetchProjectCmds cfg.site.forgeApiBase) projs
         )
     )
 
@@ -128,39 +113,12 @@ subscriptions model =
     Sub.batch
         [ shortcutPressed ShortcutReceived
         , typeChar TypeChar
-        , Time.every 30000 Tick
         , Sub.map PinballMsg (Pinball.subscriptions model.pinball)
         ]
 
 
 
 -- UPDATE
-
-
-updateProject : String -> (Project -> Project) -> List Project -> List Project
-updateProject slug fn projects =
-    List.map
-        (\p ->
-            if p.slug == slug then
-                fn p
-
-            else
-                p
-        )
-        projects
-
-
-updateScrollEntry : Int -> (ScrollEntry -> ScrollEntry) -> List ScrollEntry -> List ScrollEntry
-updateScrollEntry targetId fn entries =
-    List.map
-        (\e ->
-            if e.id == targetId then
-                fn e
-
-            else
-                e
-        )
-        entries
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
@@ -376,9 +334,6 @@ update msg model =
         BootTick runId ->
             advanceBoot runId model
 
-        Tick posix ->
-            ( { model | nowMs = Time.posixToMillis posix }, Cmd.none )
-
         PinballMsg pbMsg ->
             let
                 ( nextPinball, pbCmd ) =
@@ -386,183 +341,11 @@ update msg model =
             in
             ( { model | pinball = nextPinball }, Cmd.map PinballMsg pbCmd )
 
-        GotRepoMeta slug (Ok meta) ->
-            let
-                updated =
-                    updateProject slug
-                        (\p ->
-                            let
-                                isSameOriginForgejo =
-                                    case p.forge of
-                                        Forgejo info ->
-                                            info.isSameOrigin
-
-                                        _ ->
-                                            False
-
-                                -- Keep same-origin Forgejo links relative so they stay in-tab.
-                                newRepoUrl =
-                                    if isSameOriginForgejo then
-                                        p.repoUrl
-
-                                    else if not (String.isEmpty meta.htmlUrl) then
-                                        safeHref meta.htmlUrl p.repoUrl
-
-                                    else
-                                        p.repoUrl
-
-                                newCloneUrl =
-                                    if String.startsWith "http://" meta.cloneUrl || String.startsWith "https://" meta.cloneUrl then
-                                        meta.cloneUrl
-
-                                    else
-                                        p.cloneUrl
-
-                                newDescription =
-                                    if not (String.isEmpty meta.description) then
-                                        meta.description
-
-                                    else
-                                        p.description
-
-                                newUrl =
-                                    if String.isEmpty p.url && not (String.isEmpty meta.homepage) then
-                                        safeHref meta.homepage ""
-
-                                    else
-                                        p.url
-
-                                newCta =
-                                    if not p.hasCustomCta && String.isEmpty p.url && not (String.isEmpty newUrl) then
-                                        "Live"
-
-                                    else
-                                        p.cta
-
-                                newPrimaryLang =
-                                    if String.isEmpty meta.language then
-                                        p.primaryLang
-
-                                    else
-                                        meta.language
-
-                                newLangs =
-                                    if List.isEmpty p.languages && not (String.isEmpty newPrimaryLang) then
-                                        normalizeLanguages Dict.empty newPrimaryLang
-
-                                    else
-                                        p.languages
-
-                                newPushedAt =
-                                    case p.pushedAt of
-                                        Just _ ->
-                                            p.pushedAt
-
-                                        Nothing ->
-                                            if String.isEmpty meta.updatedAt then
-                                                Nothing
-
-                                            else
-                                                Just meta.updatedAt
-                            in
-                            { p
-                                | repoUrl = newRepoUrl
-                                , cloneUrl = newCloneUrl
-                                , description = newDescription
-                                , url = newUrl
-                                , cta = newCta
-                                , primaryLang = newPrimaryLang
-                                , languages = newLangs
-                                , stars = meta.stars
-                                , forks = meta.forks
-                                , pushedAt = newPushedAt
-                            }
-                        )
-                        model.projects
-            in
-            ( { model | projects = updated }, Cmd.none )
-
-        GotRepoMeta _ (Err _) ->
-            ( model, Cmd.none )
-
-        GotRepoCommits slug (Ok payload) ->
-            let
-                updated =
-                    updateProject slug
-                        (\p ->
-                            { p
-                                | commits =
-                                    case payload.count of
-                                        Just c ->
-                                            Just c
-
-                                        Nothing ->
-                                            p.commits
-                                , pushedAt =
-                                    case payload.latestDate of
-                                        Just d ->
-                                            Just d
-
-                                        Nothing ->
-                                            p.pushedAt
-                            }
-                        )
-                        model.projects
-            in
-            ( { model | projects = updated }, Cmd.none )
-
-        GotRepoCommits _ (Err _) ->
-            ( model, Cmd.none )
-
-        GotRepoLangs slug (Ok langDict) ->
-            let
-                updated =
-                    updateProject slug
-                        (\p ->
-                            { p | languages = normalizeLanguages langDict p.primaryLang }
-                        )
-                        model.projects
-            in
-            ( { model | projects = updated }, Cmd.none )
-
-        GotRepoLangs _ (Err _) ->
-            ( model, Cmd.none )
-
-        GotRepoTags slug (Ok maybeTags) ->
-            let
-                updated =
-                    updateProject slug
-                        (\p -> { p | tags = maybeTags })
-                        model.projects
-            in
-            ( { model | projects = updated }, Cmd.none )
-
-        GotRepoTags _ (Err _) ->
-            ( model, Cmd.none )
-
         GotTotalRepos (Ok maybeTotal) ->
             ( { model | totalRepos = maybeTotal }, Cmd.none )
 
         GotTotalRepos (Err _) ->
             ( model, Cmd.none )
-
-        GotGitLog entryId repo (Ok commits) ->
-            let
-                updatedScroll =
-                    updateScrollEntry entryId
-                        (\e -> { e | body = OutGitLogLoaded repo (List.take 3 commits) })
-                        model.scrollback
-            in
-            ( { model | scrollback = updatedScroll }, sendScrollBottomCmd )
-
-        GotGitLog entryId repo (Err _) ->
-            let
-                updatedScroll =
-                    updateScrollEntry entryId
-                        (\e -> { e | body = OutGitLogError repo })
-                        model.scrollback
-            in
-            ( { model | scrollback = updatedScroll }, sendScrollBottomCmd )
 
 
 
