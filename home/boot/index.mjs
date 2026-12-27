@@ -162,7 +162,7 @@ function boot() {
       if (loaded || !document.querySelector("form[data-site-signup]")) return false;
       loaded = true;
       const script = document.createElement("script");
-      script.src = "https://listmonk.calculon.tech/site-signup.js";
+      script.src = "https://gossipgirl.calculon.tech/site-signup.js";
       document.head.appendChild(script);
       return true;
     }
