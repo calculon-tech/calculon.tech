@@ -406,7 +406,7 @@ viewNewsletterForm : Html msg
 viewNewsletterForm =
     form
         [ class "contact-newsletter"
-        , Attr.action "https://listmonk.calculon.tech/api/site-subscription"
+        , Attr.action "https://gossipgirl.calculon.tech/api/site-subscription"
         , Attr.method "post"
         , attribute "data-site-signup" ""
         , attribute "aria-label" "Mailing list signup"
