@@ -343,8 +343,8 @@ buildGeometry pf isDesktop deploy prevFlippers prevRollovers prevSpinner prevLig
                 , deployedY = tb - 38
                 , parkedLen = pLen
                 , parkedY = tb - 76
-                , parkedLeftX = -pLen + 26
-                , parkedRightX = w + pLen - 26
+                , parkedLeftX = -pLen + 44
+                , parkedRightX = w + pLen - 44
                 }
 
         deployedLeftX =
