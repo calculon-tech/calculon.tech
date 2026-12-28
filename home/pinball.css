@@ -296,7 +296,8 @@
   user-select: none;
   cursor: pointer;
   color: var(--ink-subtle);
-  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease,
+    transform 260ms ease, opacity 220ms ease, filter 220ms ease, box-shadow 220ms ease;
 }
 
 .term-home .pb-wing::-webkit-scrollbar {
@@ -315,6 +316,34 @@
 
 .term-home .pb-wing:hover {
   background-color: var(--surface-hover);
+}
+
+.term-home .pinball-stage:not(.is-playing, .is-prompt) .pb-paddle {
+  filter: drop-shadow(0 0 5px rgba(255, 191, 48, 0.75))
+    drop-shadow(0 0 12px rgba(255, 174, 0, 0.45));
+}
+
+@media (hover: hover) {
+  .term-home .is-desktop .pb-paddle {
+    transition: transform 260ms ease, opacity 220ms ease, filter 220ms ease;
+  }
+
+  .term-home .is-desktop:not(.is-playing, .is-prompt) .pb-wing:hover {
+    box-shadow: inset 0 0 18px rgba(255, 184, 32, 0.25), 0 0 14px rgba(255, 184, 32, 0.3);
+  }
+
+  .term-home .is-desktop:not(.is-playing, .is-prompt) .pb-wing:not(:hover),
+  .term-home .is-desktop:not(.is-playing, .is-prompt, :has(.pb-wing--left:hover)) .pb-paddle--left,
+  .term-home .is-desktop:not(.is-playing, .is-prompt, :has(.pb-wing--right:hover)) .pb-paddle--right {
+    opacity: 0.42;
+    filter: saturate(0.35);
+    transform: translateX(var(--retract));
+  }
+
+  .term-home .pb-wing--left { --retract: -20%; }
+  .term-home .pb-wing--right { --retract: 20%; }
+  .term-home .pb-paddle--left { --retract: -32px; }
+  .term-home .pb-paddle--right { --retract: 32px; }
 }
 
 /* Server rack unit chassis with mounting ears & screw rivets */
@@ -1534,6 +1563,7 @@
   .term-home .term-session .copy-btn,
   .term-home .term-session .term-chip,
   .term-home .pb-wing,
+  .term-home .is-desktop .pb-paddle,
   .term-home .pb-led,
   .term-home .pb-start-btn {
     transition: none;

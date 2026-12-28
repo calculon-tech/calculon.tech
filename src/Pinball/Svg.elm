@@ -1574,7 +1574,7 @@ viewWordTargets targets maybeMascot palette deployAlpha =
 viewArmsAndFlippers : Bool -> List Flipper -> Float -> Svg msg
 viewArmsAndFlippers isDesktop flippers deployAlpha =
     g []
-        (List.concatMap
+        (List.map
             (\fl ->
                 let
                     armNode =
@@ -1587,7 +1587,16 @@ viewArmsAndFlippers isDesktop flippers deployAlpha =
                         else
                             []
                 in
-                armNode ++ [ viewFlipper fl (0.86 + deployAlpha * 0.12) ]
+                g
+                    [ SA.class
+                        (if fl.side == LeftSide then
+                            "pb-paddle pb-paddle--left"
+
+                         else
+                            "pb-paddle pb-paddle--right"
+                        )
+                    ]
+                    (armNode ++ [ viewFlipper fl (0.86 + deployAlpha * 0.12) ])
             )
             flippers
         )
