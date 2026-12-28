@@ -329,6 +329,7 @@
   }
 
   .term-home .is-desktop:not(.is-playing, .is-prompt):has(.pb-wing:hover) .pb-wing {
+    background-color: var(--surface-hover);
     box-shadow: inset 0 0 18px rgba(255, 184, 32, 0.25), 0 0 14px rgba(255, 184, 32, 0.3);
   }
 
