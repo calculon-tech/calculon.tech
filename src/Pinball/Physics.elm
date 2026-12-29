@@ -336,15 +336,18 @@ buildGeometry pf isDesktop deploy prevFlippers prevRollovers prevSpinner prevLig
                         toFloat (round (fLen + 19))
 
                     pLen =
-                        clampFloat 58 84 (playW * 0.24)
+                        clampFloat 64 90 (playW * 0.25)
+
+                    pX =
+                        clampFloat 22 32 (playW * 0.08)
                 in
                 { flipperLen = fLen
                 , drainHalfGap = dGap
                 , deployedY = tb - 38
                 , parkedLen = pLen
                 , parkedY = tb - 76
-                , parkedLeftX = -pLen + 44
-                , parkedRightX = w + pLen - 44
+                , parkedLeftX = pX
+                , parkedRightX = w - pX
                 }
 
         deployedLeftX =
@@ -372,7 +375,7 @@ buildGeometry pf isDesktop deploy prevFlippers prevRollovers prevSpinner prevLig
                 8
 
             else
-                7
+                9
 
         leftFlipper =
             { side = LeftSide

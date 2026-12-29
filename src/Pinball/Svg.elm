@@ -1576,17 +1576,6 @@ viewArmsAndFlippers isDesktop flippers deployAlpha =
     g []
         (List.map
             (\fl ->
-                let
-                    armNode =
-                        if isDesktop then
-                            [ viewMechanicalArm fl deployAlpha 1 ]
-
-                        else if deployAlpha > 0.08 then
-                            [ viewMechanicalArm fl deployAlpha deployAlpha ]
-
-                        else
-                            []
-                in
                 g
                     [ SA.class
                         (if fl.side == LeftSide then
@@ -1596,14 +1585,16 @@ viewArmsAndFlippers isDesktop flippers deployAlpha =
                             "pb-paddle pb-paddle--right"
                         )
                     ]
-                    (armNode ++ [ viewFlipper fl (0.86 + deployAlpha * 0.12) ])
+                    [ viewMechanicalArm isDesktop fl deployAlpha 1
+                    , viewFlipper fl (0.9 + deployAlpha * 0.1)
+                    ]
             )
             flippers
         )
 
 
-viewMechanicalArm : Flipper -> Float -> Float -> Svg msg
-viewMechanicalArm fl deployAlpha outerAlpha =
+viewMechanicalArm : Bool -> Flipper -> Float -> Float -> Svg msg
+viewMechanicalArm isDesktop fl deployAlpha outerAlpha =
     let
         isLeft =
             fl.side == LeftSide
@@ -1616,7 +1607,7 @@ viewMechanicalArm fl deployAlpha outerAlpha =
                 -1
 
         bx =
-            fl.baseX + dir * 10
+            fl.baseX + dir * (if isDesktop then 10 else 12)
 
         by =
             fl.baseY
@@ -1631,19 +1622,35 @@ viewMechanicalArm fl deployAlpha outerAlpha =
             sqrt ((fl.deployedX - bx) ^ 2 + (fl.deployedY - by) ^ 2)
 
         l1 =
-            max 70 (reach * 0.56)
+            if isDesktop then
+                max 70 (reach * 0.56)
+
+            else
+                29 + (max 52 (reach * 0.54) - 29) * deployAlpha
 
         l2 =
-            max 66 (reach * 0.54)
+            if isDesktop then
+                max 66 (reach * 0.54)
+
+            else
+                27 + (max 50 (reach * 0.52) - 27) * deployAlpha
 
         elbow =
             solveElbow bx by wx wy l1 l2 dir
 
         plateW =
-            16
+            if isDesktop then
+                16
+
+            else
+                20
 
         plateH =
-            44
+            if isDesktop then
+                44
+
+            else
+                54
 
         plateX =
             if isLeft then
@@ -1653,7 +1660,70 @@ viewMechanicalArm fl deployAlpha outerAlpha =
                 fl.baseX - plateW
 
         alpha =
-            outerAlpha * (0.88 + deployAlpha * 0.12)
+            outerAlpha * (0.9 + deployAlpha * 0.1)
+
+        upperOuter =
+            if isDesktop then
+                "11"
+
+            else
+                "13.5"
+
+        upperMid =
+            if isDesktop then
+                "6.5"
+
+            else
+                "8"
+
+        upperGold =
+            if isDesktop then
+                "1.6"
+
+            else
+                "2.4"
+
+        foreOuter =
+            if isDesktop then
+                "9"
+
+            else
+                "11.5"
+
+        foreMid =
+            if isDesktop then
+                "4.5"
+
+            else
+                "6"
+
+        foreGold =
+            if isDesktop then
+                "1.4"
+
+            else
+                "2"
+
+        shoulderR =
+            if isDesktop then
+                "6.5"
+
+            else
+                "8"
+
+        elbowR =
+            if isDesktop then
+                "6"
+
+            else
+                "7.2"
+
+        pinR =
+            if isDesktop then
+                "2.4"
+
+            else
+                "3.2"
     in
     g [ SA.opacity (ff alpha), SA.strokeLinecap "round", SA.strokeLinejoin "round" ]
         [ -- 1. Wall-mounted servo bracket
@@ -1667,24 +1737,24 @@ viewMechanicalArm fl deployAlpha outerAlpha =
             , SA.strokeWidth "1.5"
             ]
             []
-        , circle [ SA.cx (ff (plateX + plateW / 2)), SA.cy (ff (by - 14)), SA.r "2", SA.fill colInkSubtle ] []
-        , circle [ SA.cx (ff (plateX + plateW / 2)), SA.cy (ff (by + 14)), SA.r "2", SA.fill colInkSubtle ] []
+        , circle [ SA.cx (ff (plateX + plateW / 2)), SA.cy (ff (by - 16)), SA.r "2.2", SA.fill colInkSubtle ] []
+        , circle [ SA.cx (ff (plateX + plateW / 2)), SA.cy (ff (by + 16)), SA.r "2.2", SA.fill colInkSubtle ] []
 
         -- 2. Upper arm beam (base -> elbow)
-        , line [ SA.x1 (ff bx), SA.y1 (ff by), SA.x2 (ff elbow.x), SA.y2 (ff elbow.y), SA.stroke colInkMuted, SA.strokeWidth "11" ] []
-        , line [ SA.x1 (ff bx), SA.y1 (ff by), SA.x2 (ff elbow.x), SA.y2 (ff elbow.y), SA.stroke colBorderStrong, SA.strokeWidth "6.5" ] []
-        , line [ SA.x1 (ff bx), SA.y1 (ff (by - 2)), SA.x2 (ff elbow.x), SA.y2 (ff (elbow.y - 2)), SA.stroke colGold, SA.strokeWidth "1.6" ] []
+        , line [ SA.x1 (ff bx), SA.y1 (ff by), SA.x2 (ff elbow.x), SA.y2 (ff elbow.y), SA.stroke colInkMuted, SA.strokeWidth upperOuter ] []
+        , line [ SA.x1 (ff bx), SA.y1 (ff by), SA.x2 (ff elbow.x), SA.y2 (ff elbow.y), SA.stroke colBorderStrong, SA.strokeWidth upperMid ] []
+        , line [ SA.x1 (ff bx), SA.y1 (ff (by - 2)), SA.x2 (ff elbow.x), SA.y2 (ff (elbow.y - 2)), SA.stroke colGold, SA.strokeWidth upperGold ] []
 
         -- 3. Forearm strut (elbow -> wrist)
-        , line [ SA.x1 (ff elbow.x), SA.y1 (ff elbow.y), SA.x2 (ff wx), SA.y2 (ff wy), SA.stroke colInkMuted, SA.strokeWidth "9" ] []
-        , line [ SA.x1 (ff elbow.x), SA.y1 (ff elbow.y), SA.x2 (ff wx), SA.y2 (ff wy), SA.stroke colSurface, SA.strokeWidth "4.5" ] []
-        , line [ SA.x1 (ff elbow.x), SA.y1 (ff elbow.y), SA.x2 (ff wx), SA.y2 (ff wy), SA.stroke colGold, SA.strokeWidth "1.4" ] []
+        , line [ SA.x1 (ff elbow.x), SA.y1 (ff elbow.y), SA.x2 (ff wx), SA.y2 (ff wy), SA.stroke colInkMuted, SA.strokeWidth foreOuter ] []
+        , line [ SA.x1 (ff elbow.x), SA.y1 (ff elbow.y), SA.x2 (ff wx), SA.y2 (ff wy), SA.stroke colSurface, SA.strokeWidth foreMid ] []
+        , line [ SA.x1 (ff elbow.x), SA.y1 (ff elbow.y), SA.x2 (ff wx), SA.y2 (ff wy), SA.stroke colGold, SA.strokeWidth foreGold ] []
 
         -- 4. Shoulder & elbow joint pins
-        , circle [ SA.cx (ff bx), SA.cy (ff by), SA.r "6.5", SA.fill colSurface, SA.stroke colInkMuted, SA.strokeWidth "2" ] []
-        , circle [ SA.cx (ff bx), SA.cy (ff by), SA.r "2.4", SA.fill colGold ] []
-        , circle [ SA.cx (ff elbow.x), SA.cy (ff elbow.y), SA.r "6", SA.fill colSurface, SA.stroke colInkMuted, SA.strokeWidth "2" ] []
-        , circle [ SA.cx (ff elbow.x), SA.cy (ff elbow.y), SA.r "2.4", SA.fill colGold ] []
+        , circle [ SA.cx (ff bx), SA.cy (ff by), SA.r shoulderR, SA.fill colSurface, SA.stroke colInkMuted, SA.strokeWidth "2" ] []
+        , circle [ SA.cx (ff bx), SA.cy (ff by), SA.r pinR, SA.fill colGold ] []
+        , circle [ SA.cx (ff elbow.x), SA.cy (ff elbow.y), SA.r elbowR, SA.fill colSurface, SA.stroke colInkMuted, SA.strokeWidth "2" ] []
+        , circle [ SA.cx (ff elbow.x), SA.cy (ff elbow.y), SA.r pinR, SA.fill colGold ] []
         ]
 
 
